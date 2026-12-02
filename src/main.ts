@@ -7,7 +7,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.24';
+const VERSION='0.0.25';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -29,9 +29,9 @@ async function start(){
   app.graphicsDevice.maxPixelRatio=Math.min(window.devicePixelRatio||1,2);
   app.start();
   app.scene.ambientLight=new pc.Color(.39,.43,.52);
-  app.scene.exposure=1.3;if(localStorage.getItem('next-fx')!=='off'){app.scene.fog.type=pc.FOG_EXP2;app.scene.fog.color=new pc.Color(.075,.09,.13);app.scene.fog.density=.0025;app.scene.toneMapping=pc.TONEMAP_ACES;}
+  app.scene.exposure=1.3;if(localStorage.getItem('next-fx')!=='off'){app.scene.fog.type=pc.FOG_EXP2;app.scene.fog.color=new pc.Color(.075,.09,.13);app.scene.fog.density=.0025;}
   const camera=new pc.Entity('garage-camera');
-  camera.addComponent('camera',{clearColor:new pc.Color(.018,.025,.043),fov:51,nearClip:.1,farClip:130});app.root.addChild(camera);
+  camera.addComponent('camera',{clearColor:new pc.Color(.018,.025,.043),fov:51,nearClip:.1,farClip:130});app.root.addChild(camera);if(localStorage.getItem('next-fx')!=='off')camera.camera!.toneMapping=pc.TONEMAP_ACES;
   const sun=new pc.Entity('key-light');sun.addComponent('light',{type:'directional',intensity:2,castShadows:true,shadowResolution:2048,shadowBias:.2,normalOffsetBias:.05,shadowDistance:18,color:new pc.Color(.94,.95,1)});sun.setEulerAngles(50,30,0);app.root.addChild(sun);
   const fill=new pc.Entity('fill-light');fill.addComponent('light',{type:'omni',intensity:.85,range:10,color:new pc.Color(1,.4,.19)});fill.setPosition(-3,3,1);app.root.addChild(fill);
   function mat(rgb:[number,number,number],metal=.3,gloss=.7){const m=new pc.StandardMaterial();m.diffuse=new pc.Color(...rgb);m.useMetalness=true;m.metalness=metal;m.gloss=gloss;m.update();return m;}
