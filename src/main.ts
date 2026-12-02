@@ -8,7 +8,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.35';
+const VERSION='0.0.36';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -92,7 +92,7 @@ async function start(){
   for(const x of [-8,8]){box('front low wall',[x,.32,-12],[8,.64,.25],concrete);for(let a=x-4;a<=x+4;a+=2)box('front fence post',[a,.94,-12],[.08,.72,.08],fenceMat);for(const y of [.72,1.15])box('front fence rail',[x,y,-12],[8,.06,.065],fenceMat);}
   for(const x of [-4,4])box('entrance pillar',[x,.65,-12],[.48,1.3,.48],concrete);
   box('driveway',[0,-.075,-13.3],[7.6,.12,3.5],pavement);
-  camera.camera!.clearColor=new pc.Color(.025,.035,.065);
+  camera.camera!.clearColor=new pc.Color(0,0,0);
   const tile=mat([.19,.20,.22],.05,.2),plaster=mat([.37,.35,.32],0,.25),metal=mat([.42,.43,.43],.3,.4);
   const facades=[mat([.55,.51,.46],.02,.25),mat([.40,.44,.49],.02,.25),mat([.49,.48,.45],.02,.25)];
   const district=new pc.Entity('Residential buildings');app.root.addChild(district);
@@ -124,6 +124,7 @@ async function start(){
   for(const x of [-18,18]){box('utility pole',[x,3.5,-24],[.22,7,.22],concrete);box('utility crossbar',[x,6.5,-24],[2.1,.12,.12],trim);}
   for(const x of [-.7,0,.7])box('overhead cable',[0,6.45,-24+x],[36,.035,.035],trim);
   }
+  camera.camera!.clearColor=new pc.Color(0,0,0);
   camera.camera!.farClip=130;
   const testButton=document.createElement('button');testButton.textContent='物理TEST';testButton.onclick=()=>{location.search='?physics=1';};document.querySelector('nav')!.appendChild(testButton);
   const car=new pc.Entity('R33');app.root.addChild(car);
