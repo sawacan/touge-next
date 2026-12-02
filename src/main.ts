@@ -1,12 +1,13 @@
 import * as pc from 'playcanvas';
 import './style.css';
+import {seatPose} from './seat';
 import {race,controls} from './ta';
 document.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('selectstart',e=>e.preventDefault());document.addEventListener('dragstart',e=>e.preventDefault());document.addEventListener('selectionchange',()=>{const s=window.getSelection();if(s&&!s.isCollapsed)s.removeAllRanges();});
 const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.18';
+const VERSION='0.0.19';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -69,26 +70,11 @@ async function start(){
   const idle=clips.find(x=>x.name.includes('01a235df'))??clips[2];
   model.addComponent('anim',{activate:true});
   if(idle)model.anim!.assignAnimation('ArmsCrossed',idle.resource as pc.AnimTrack);
-  const bone=(n:string)=>model.findByName('mixamorig:'+n);
   const rest=new Map<pc.GraphNode,pc.Quat>();
   function capture(n:pc.GraphNode){rest.set(n,n.getLocalRotation().clone());for(const c of n.children)capture(c);}
   capture(model);
-  function aim(n:string,child:string,target:pc.Vec3){target=car.getWorldTransform().transformPoint(target);const a=bone(n),b=bone(child);if(!a||!b)return;const from=b.getPosition().clone().sub(a.getPosition()).normalize(),to=target.clone().sub(a.getPosition()).normalize();const axis=new pc.Vec3().cross(from,to);const dot=pc.math.clamp(from.dot(to),-1,1);if(axis.lengthSq()<1e-9){if(dot>0)return;axis.cross(from,new pc.Vec3(1,0,0));if(axis.lengthSq()<1e-9)axis.cross(from,new pc.Vec3(0,0,1));}const q=new pc.Quat().setFromAxisAngle(axis.normalize(),Math.acos(dot)*180/Math.PI);a.setRotation(q.mul(a.getRotation().clone()));}
   let seated=false;
-  function pose(){
-    for(const [n,q] of rest)n.setLocalRotation(q);
-    person.reparent(seatAnchor);seatAnchor.setLocalPosition(selected==='SR14'?.38:.39,selected==='SR14'?.34:.37,selected==='SR14'?.10:.16);person.setLocalEulerAngles(0,180,0);person.setLocalPosition(0,0,0);
-    const hips=bone('Hips');if(!hips)return;
-    person.setPosition(seatAnchor.getPosition().clone().sub(hips.getPosition()).add(person.getPosition()));
-    for(const side of ['Left','Right']){
-      const sign=side==='Left'?-1:1;
-      aim(side+'UpLeg',side+'Leg',new pc.Vec3(.39+sign*.12,.36,-.29));
-      aim(side+'Leg',side+'Foot',new pc.Vec3(.39+sign*.12,.13,-.68));
-      const grip=selected==='SR14'?new pc.Vec3(.38+sign*.145,.69,-.55):new pc.Vec3(.39+sign*.145,.72,-.49);
-      for(let i=0;i<12;i++){aim(side+'ForeArm',side+'Hand',grip);aim(side+'Arm',side+'Hand',grip);}
-      aim(side+'ForeArm',side+'Hand',grip);
-    }
-  }
+  function pose(){seatPose(car,seatAnchor,person,model,selected,rest);}
   function stand(){person.reparent(car);for(const [n,q] of rest)n.setLocalRotation(q);const b=bounds(vehicle);person.setLocalPosition((b?.halfExtents.x??.9)+.65,0,selected==='SR14'?.10:.15);person.setLocalEulerAngles(0,180,0);model.anim!.enabled=true;if(idle)model.anim!.baseLayer?.play('ArmsCrossed');}
   stand();ride.disabled=false;status.textContent='RG33 / 白崎いろは';
   ride.addEventListener('click',()=>{seated=!seated;if(seated){model.anim!.enabled=false;pose();ride.textContent='降車';}else{stand();ride.textContent='乗車';}});
@@ -115,7 +101,7 @@ status.textContent=name+' / 白崎いろは';if(seated)pose();else stand();}catc
   window.addEventListener('pointercancel',()=>{held=false;wake();});
   window.addEventListener('pointermove',()=>{if(held)wake();});
   window.addEventListener('wheel',wake);
-  app.on('update',(dt:number)=>{if(!held&&performance.now()-lastInteraction>5000){yaw+=dt*7;pitch+=(16-pitch)*Math.min(1,dt*2);updateCamera();}});
+  app.on('update',(dt:number)=>{if(!held&&performance.now()-lastInteraction>5000){yaw+=dt*7;pitch+=(5-pitch)*Math.min(1,dt*2);updateCamera();}});
   function updateCamera(){const a=yaw*Math.PI/180,b=pitch*Math.PI/180,t=new pc.Vec3(0,.8,0);camera.setPosition(t.x+Math.sin(a)*Math.cos(b)*dist,t.y+Math.sin(b)*dist,t.z+Math.cos(a)*Math.cos(b)*dist);camera.lookAt(t);}
   updateCamera();
   document.querySelector('#left')!.addEventListener('click',()=>{yaw-=16;updateCamera();});
