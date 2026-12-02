@@ -69,7 +69,7 @@ if(name==='SR14'){const silver=mat([.82,.85,.9],.65,.88);for(const r of vehicle.
 status.textContent=name+' / 白崎いろは';if(seated)pose();else stand();}catch(e){fail(e);}finally{garage.disabled=false;ride.disabled=false;}};}
   const hide=document.createElement('button');hide.textContent='HIDE';document.querySelector('nav')!.appendChild(hide);
   let hidden=false;
-  const ui=[...root.children].filter(e=>e!==canvas&&e.id!=='error') as HTMLElement[];
+  const ui=Array.from(root.children).filter(e=>e!==canvas&&e.id!=='error') as HTMLElement[];
   const displays=new Map<HTMLElement,string>();
   hide.onclick=()=>{hidden=true;menu.style.display='none';for(const e of ui){displays.set(e,e.style.display);e.style.display='none';}};
   canvas.addEventListener('pointerdown',e=>{if(!hidden)return;hidden=false;for(const el of ui)el.style.display=displays.get(el)??'';e.stopImmediatePropagation();},{capture:true});
