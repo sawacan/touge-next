@@ -21,28 +21,34 @@ async function start(){
     const e=new pc.Entity(name);e.addComponent('render',{type:'box',material:m,castShadows:true,receiveShadows:true});e.setLocalPosition(...pos);e.setLocalScale(...scale);parent.addChild(e);return e;
   }
   box('garage-floor',[0,-.18,0],[14,.3,13],floor);
-  const car=new pc.Entity('vehicle-placeholder');app.root.addChild(car);
-  box('body',[0,.77,0],[1.85,.48,4.05],body,car);
-  box('cabin',[0,1.22,-.37],[1.5,.45,1.75],body,car);
-  box('front-glass',[0,1.23,.55],[1.45,.35,.12],glass,car);
-  box('rear-glass',[0,1.23,-1.25],[1.45,.3,.12],glass,car);
-  box('front-lip',[0,.51,2.01],[1.83,.19,.14],body,car);
-  box('rear-lip',[0,.51,-2.01],[1.83,.19,.14],body,car);
-  box('hood-detail',[0,1.015,1.1],[1.28,.015,.065],orange,car);
-  for(const side of [-1,1]) for(const z of [-1.27,1.23]){
-    box('tire', [side*1.02,.36,z],[.35,.7,.69],tire,car);
-    box('wheel',[side*1.21,.36,z],[.035,.43,.43],alloy,car);
-  }
-  for(const side of [-1,1]){
-    box('headlight',[side*.71,.74,2.04],[.34,.12,.04],glass,car);
-    box('tail-light',[side*.71,.75,-2.04],[.34,.1,.04],orange,car);
-  }
-  let yaw=30,pitch=22,dist=8.2;
+  const car=new pc.Entity('R33');app.root.addChild(car);
+  const person=new pc.Entity('Iroha');app.root.addChild(person);
+  const status=document.querySelector('#status')!;
+  const ride=document.createElement('button');ride.textContent='乗車';ride.disabled=true;document.querySelector('nav')!.appendChild(ride);
+  const load=(url:string)=>new Promise<pc.Asset>((resolve,reject)=>app.assets.loadFromUrl(url,'container',(err,asset)=>err||!asset?reject(err):resolve(asset)));
+  function bounds(e:pc.Entity){const all=e.findComponents('render') as pc.RenderComponent[];let result:pc.BoundingBox|undefined;for(const r of all)for(const m of r.meshInstances){if(!result)result=m.aabb.clone();else result.add(m.aabb);}return result;}
+  function fit(e:pc.Entity,parent:pc.Entity,length:number,vertical:boolean){parent.addChild(e);const b=bounds(e);if(!b)return;const size=vertical?b.halfExtents.y*2:Math.max(b.halfExtents.x,b.halfExtents.z)*2;const k=length/Math.max(size,.001);e.setLocalScale(k,k,k);e.setLocalPosition(-b.center.x*k,-(b.center.y-b.halfExtents.y)*k,-b.center.z*k);}
+  const carAsset=await load('https://raw.githubusercontent.com/sawacan/touge-battle/main/R33_itasha_light.glb');
+  const vehicle=carAsset.resource.instantiateRenderEntity() as pc.Entity;fit(vehicle,car,4.72,false);
+  const charAsset=await load('https://raw.githubusercontent.com/sawacan/touge-next/main/Meshy_AI_model_20261202_animated_mixamo_All_animation.glb');
+  const model=charAsset.resource.instantiateRenderEntity() as pc.Entity;fit(model,person,1.65,true);
+  const clips=charAsset.resource.animations as pc.Asset[];
+  const idle=clips.find(x=>x.name.includes('01a235df'))??clips[2];
+  model.addComponent('anim',{activate:true});
+  if(idle)model.anim!.assignAnimation('ArmsCrossed',idle.resource);
+  const joints=['Hips','Spine','LeftUpLeg','RightUpLeg','LeftLeg','RightLeg','LeftFoot','RightFoot','LeftArm','RightArm','LeftForeArm','RightForeArm'];
+  const bones=joints.map(n=>({name:n,node:model.findByName('mixamorig:'+n)}));
+  let seated=false;
+  function pose(){for(const {name,node} of bones){if(!node)continue;const q=node.getLocalRotation().clone();let x=0,y=0,z=0;if(name.endsWith('UpLeg'))x=-85;else if(name.endsWith('Leg'))x=95;else if(name.endsWith('Foot'))x=-10;else if(name.endsWith('ForeArm'))x=-45;else if(name.endsWith('Arm')){x=-25;z=name.startsWith('Left')?-15:15;}node.setLocalRotation(q.mul(new pc.Quat().setFromEulerAngles(x,y,z)));}}
+  function stand(){person.setLocalPosition(.65,0,2.85);person.setLocalEulerAngles(0,0,0);model.anim!.enabled=true;if(idle)model.anim!.baseLayer.play('ArmsCrossed');}
+  stand();ride.disabled=false;status.textContent='R33 / 白崎いろは';
+  ride.addEventListener('click',()=>{seated=!seated;if(seated){model.anim!.enabled=false;pose();person.setLocalPosition(-.43,-.38,.05);ride.textContent='降車';}else{stand();ride.textContent='乗車';}});
+  let yaw=30,pitch=22,dist=9.5;
   function updateCamera(){const a=yaw*Math.PI/180,b=pitch*Math.PI/180,t=new pc.Vec3(0,.8,0);camera.setPosition(t.x+Math.sin(a)*Math.cos(b)*dist,t.y+Math.sin(b)*dist,t.z+Math.cos(a)*Math.cos(b)*dist);camera.lookAt(t);}
   updateCamera();
   document.querySelector('#left')!.addEventListener('click',()=>{yaw-=16;updateCamera();});
   document.querySelector('#right')!.addEventListener('click',()=>{yaw+=16;updateCamera();});
-  document.querySelector('#reset')!.addEventListener('click',()=>{yaw=30;pitch=22;dist=8.2;updateCamera();});
+  document.querySelector('#reset')!.addEventListener('click',()=>{yaw=30;pitch=22;dist=9.5;updateCamera();});
   let down=false,px=0,py=0;
   canvas.addEventListener('pointerdown',e=>{down=true;px=e.clientX;py=e.clientY;canvas.setPointerCapture(e.pointerId);});
   canvas.addEventListener('pointermove',e=>{if(!down)return;yaw+=(e.clientX-px)*.3;pitch=Math.min(70,Math.max(5,pitch-(e.clientY-py)*.2));px=e.clientX;py=e.clientY;updateCamera();});
