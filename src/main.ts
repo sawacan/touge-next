@@ -13,7 +13,7 @@ async function start(){
   app.scene.exposure=1.3;
   const camera=new pc.Entity('garage-camera');
   camera.addComponent('camera',{clearColor:new pc.Color(.018,.025,.043),fov:51,nearClip:.1,farClip:130});app.root.addChild(camera);
-  const sun=new pc.Entity('key-light');sun.addComponent('light',{type:'directional',intensity:2,castShadows:true,shadowResolution:1024,color:new pc.Color(.94,.95,1)});sun.setEulerAngles(50,30,0);app.root.addChild(sun);
+  const sun=new pc.Entity('key-light');sun.addComponent('light',{type:'directional',intensity:2,castShadows:true,shadowResolution:2048,shadowBias:.2,normalOffsetBias:.05,shadowDistance:18,color:new pc.Color(.94,.95,1)});sun.setEulerAngles(50,30,0);app.root.addChild(sun);
   const fill=new pc.Entity('fill-light');fill.addComponent('light',{type:'omni',intensity:.85,range:10,color:new pc.Color(1,.4,.19)});fill.setPosition(-3,3,1);app.root.addChild(fill);
   function mat(rgb:[number,number,number],metal=.3,gloss=.7){const m=new pc.StandardMaterial();m.diffuse=new pc.Color(...rgb);m.useMetalness=true;m.metalness=metal;m.gloss=gloss;m.update();return m;}
   const floor=mat([.11,.13,.17],.4,.75),body=mat([.16,.18,.23],.85,.9),glass=mat([.025,.05,.075],.4,.93),tire=mat([.012,.014,.017],.02,.2),alloy=mat([.28,.31,.35],.85,.9),orange=mat([.9,.2,.045],.3,.7);
@@ -22,7 +22,7 @@ async function start(){
   }
   box('garage-floor',[0,-.18,0],[14,.3,13],floor);
   const car=new pc.Entity('R33');app.root.addChild(car);
-  const person=new pc.Entity('Iroha');app.root.addChild(person);
+  const person=new pc.Entity('Iroha');car.addChild(person);
   const status=document.querySelector('#status')!;
   const ride=document.createElement('button');ride.textContent='乗車';ride.disabled=true;document.querySelector('nav')!.appendChild(ride);
   const load=(url:string)=>new Promise<pc.Asset>((resolve,reject)=>app.assets.loadFromUrl(url,'container',(err,asset)=>err||!asset?reject(err):resolve(asset)));
@@ -41,13 +41,13 @@ async function start(){
   const rest=new Map<pc.GraphNode,pc.Quat>();
   function capture(n:pc.GraphNode){rest.set(n,n.getLocalRotation().clone());for(const c of n.children)capture(c);}
   capture(model);
-  function aim(n:string,child:string,target:pc.Vec3){const a=bone(n),b=bone(child);if(!a||!b)return;const from=b.getPosition().clone().sub(a.getPosition()).normalize(),to=target.clone().sub(a.getPosition()).normalize();const axis=new pc.Vec3().cross(from,to);const dot=pc.math.clamp(from.dot(to),-1,1);if(axis.lengthSq()<1e-9){if(dot>0)return;axis.cross(from,new pc.Vec3(1,0,0));if(axis.lengthSq()<1e-9)axis.cross(from,new pc.Vec3(0,0,1));}const q=new pc.Quat().setFromAxisAngle(axis.normalize(),Math.acos(dot)*180/Math.PI);a.setRotation(q.mul(a.getRotation().clone()));}
+  function aim(n:string,child:string,target:pc.Vec3){target=car.getWorldTransform().transformPoint(target);const a=bone(n),b=bone(child);if(!a||!b)return;const from=b.getPosition().clone().sub(a.getPosition()).normalize(),to=target.clone().sub(a.getPosition()).normalize();const axis=new pc.Vec3().cross(from,to);const dot=pc.math.clamp(from.dot(to),-1,1);if(axis.lengthSq()<1e-9){if(dot>0)return;axis.cross(from,new pc.Vec3(1,0,0));if(axis.lengthSq()<1e-9)axis.cross(from,new pc.Vec3(0,0,1));}const q=new pc.Quat().setFromAxisAngle(axis.normalize(),Math.acos(dot)*180/Math.PI);a.setRotation(q.mul(a.getRotation().clone()));}
   let seated=false;
   function pose(){
     for(const [n,q] of rest)n.setLocalRotation(q);
     person.setLocalEulerAngles(0,180,0);person.setLocalPosition(0,0,0);
     const hips=bone('Hips');if(!hips)return;
-    const seat=selected==='SR14'?new pc.Vec3(.38,.34,.10):new pc.Vec3(.39,.37,.16);person.setPosition(seat.clone().sub(hips.getPosition()));
+    const seat=selected==='SR14'?new pc.Vec3(.38,.34,.10):new pc.Vec3(.39,.37,.16);person.setPosition(car.getWorldTransform().transformPoint(seat).sub(hips.getPosition()).add(person.getPosition()));
     for(const side of ['Left','Right']){
       const sign=side==='Left'?-1:1;
       aim(side+'UpLeg',side+'Leg',new pc.Vec3(.39+sign*.12,.36,-.29));
@@ -57,25 +57,27 @@ async function start(){
       aim(side+'ForeArm',side+'Hand',grip);
     }
   }
-  function stand(){for(const [n,q] of rest)n.setLocalRotation(q);person.setLocalPosition(1.65,0,.15);person.setLocalEulerAngles(0,180,0);model.anim!.enabled=true;if(idle)model.anim!.baseLayer?.play('ArmsCrossed');}
+  function stand(){for(const [n,q] of rest)n.setLocalRotation(q);const b=bounds(vehicle);person.setLocalPosition((b?.halfExtents.x??.9)+.65,0,selected==='SR14'?.10:.15);person.setLocalEulerAngles(0,0,0);model.anim!.enabled=true;if(idle)model.anim!.baseLayer?.play('ArmsCrossed');}
   stand();ride.disabled=false;status.textContent='RG33 / 白崎いろは';
   ride.addEventListener('click',()=>{seated=!seated;if(seated){model.anim!.enabled=false;pose();ride.textContent='降車';}else{stand();ride.textContent='乗車';}});
   const garage=document.createElement('button');garage.textContent='ガレージ';garage.style.cssText='position:fixed;left:12px;bottom:64px;z-index:20';root.appendChild(garage);
   const menu=document.createElement('div');menu.style.cssText='display:none;position:fixed;left:12px;bottom:110px;z-index:21;background:#111b2a;padding:12px;border-radius:8px';root.appendChild(menu);
   garage.onclick=()=>{menu.style.display=menu.style.display==='none'?'flex':'none';};
-  for(const name of ['RG33','SR14']){const button=document.createElement('button');button.textContent=name;menu.appendChild(button);button.onclick=async()=>{if(name===selected){menu.style.display='none';return;}garage.disabled=true;ride.disabled=true;menu.style.display='none';try{const asset=name==='RG33'?carAsset:await load('https://raw.githubusercontent.com/sawacan/touge-battle/main/2018_vertex_ridge_s14_silvia_kouki.glb');const next=(asset.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity();vehicle.destroy();vehicle=next;fit(vehicle,car,name==='RG33'?4.72:4.50,false);selected=name;status.textContent=name+' / 白崎いろは';if(seated)pose();else stand();}catch(e){fail(e);}finally{garage.disabled=false;ride.disabled=false;}};}
+  for(const name of ['RG33','SR14']){const button=document.createElement('button');button.textContent=name;menu.appendChild(button);button.onclick=async()=>{if(name===selected){menu.style.display='none';return;}garage.disabled=true;ride.disabled=true;menu.style.display='none';try{const asset=name==='RG33'?carAsset:await load('https://raw.githubusercontent.com/sawacan/touge-battle/main/2018_vertex_ridge_s14_silvia_kouki.glb');const next=(asset.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity();vehicle.destroy();vehicle=next;fit(vehicle,car,name==='RG33'?4.72:4.50,false);selected=name;vehicle.setLocalEulerAngles(0,name==='SR14'?180:0,0);
+if(name==='SR14'){const silver=mat([.82,.85,.9],.65,.88);for(const r of vehicle.findComponents('render') as pc.RenderComponent[]){r.receiveShadows=false;for(const mi of r.meshInstances){if(/M_CarPaint(?:Normal)?_Max/.test(mi.node.name))mi.material=silver;}}}
+status.textContent=name+' / 白崎いろは';if(seated)pose();else stand();}catch(e){fail(e);}finally{garage.disabled=false;ride.disabled=false;}};}
   const hide=document.createElement('button');hide.textContent='HIDE';document.querySelector('nav')!.appendChild(hide);
   let hidden=false;
   const ui=[...root.children].filter(e=>e!==canvas&&e.id!=='error') as HTMLElement[];
   const displays=new Map<HTMLElement,string>();
   hide.onclick=()=>{hidden=true;menu.style.display='none';for(const e of ui){displays.set(e,e.style.display);e.style.display='none';}};
   canvas.addEventListener('pointerdown',e=>{if(!hidden)return;hidden=false;for(const el of ui)el.style.display=displays.get(el)??'';e.stopImmediatePropagation();},{capture:true});
-  let yaw=150,pitch=22,dist=9.5;
+  let yaw=-30,pitch=22,dist=9.5;
   function updateCamera(){const a=yaw*Math.PI/180,b=pitch*Math.PI/180,t=new pc.Vec3(0,.8,0);camera.setPosition(t.x+Math.sin(a)*Math.cos(b)*dist,t.y+Math.sin(b)*dist,t.z+Math.cos(a)*Math.cos(b)*dist);camera.lookAt(t);}
   updateCamera();
   document.querySelector('#left')!.addEventListener('click',()=>{yaw-=16;updateCamera();});
   document.querySelector('#right')!.addEventListener('click',()=>{yaw+=16;updateCamera();});
-  document.querySelector('#reset')!.addEventListener('click',()=>{yaw=150;pitch=22;dist=9.5;updateCamera();});
+  document.querySelector('#reset')!.addEventListener('click',()=>{yaw=-30;pitch=22;dist=9.5;updateCamera();});
   let down=false,px=0,py=0;
   canvas.addEventListener('pointerdown',e=>{down=true;px=e.clientX;py=e.clientY;canvas.setPointerCapture(e.pointerId);});
   canvas.addEventListener('pointermove',e=>{if(!down)return;yaw+=(e.clientX-px)*.3;pitch=Math.min(70,Math.max(5,pitch-(e.clientY-py)*.2));px=e.clientX;py=e.clientY;updateCamera();});
