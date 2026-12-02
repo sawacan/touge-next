@@ -29,18 +29,18 @@ async function start(){
   function bounds(e:pc.Entity){const all=e.findComponents('render') as pc.RenderComponent[];let result:pc.BoundingBox|undefined;for(const r of all)for(const m of r.meshInstances){if(!result)result=m.aabb.clone();else result.add(m.aabb);}return result;}
   function fit(e:pc.Entity,parent:pc.Entity,length:number,vertical:boolean){parent.addChild(e);const b=bounds(e);if(!b)return;const size=vertical?b.halfExtents.y*2:Math.max(b.halfExtents.x,b.halfExtents.z)*2;const k=length/Math.max(size,.001);e.setLocalScale(k,k,k);e.setLocalPosition(-b.center.x*k,-(b.center.y-b.halfExtents.y)*k,-b.center.z*k);}
   const carAsset=await load('https://raw.githubusercontent.com/sawacan/touge-battle/main/R33_itasha_light.glb');
-  const vehicle=carAsset.resource.instantiateRenderEntity() as pc.Entity;fit(vehicle,car,4.72,false);
+  const vehicle=(carAsset.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity() as pc.Entity;fit(vehicle,car,4.72,false);
   const charAsset=await load('https://raw.githubusercontent.com/sawacan/touge-next/main/Meshy_AI_model_20261202_animated_mixamo_All_animation.glb');
-  const model=charAsset.resource.instantiateRenderEntity() as pc.Entity;fit(model,person,1.65,true);
-  const clips=charAsset.resource.animations as pc.Asset[];
+  const model=(charAsset.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity() as pc.Entity;fit(model,person,1.65,true);
+  const clips=(charAsset.resource as {animations:pc.Asset[]}).animations as pc.Asset[];
   const idle=clips.find(x=>x.name.includes('01a235df'))??clips[2];
   model.addComponent('anim',{activate:true});
-  if(idle)model.anim!.assignAnimation('ArmsCrossed',idle.resource);
+  if(idle)model.anim!.assignAnimation('ArmsCrossed',idle.resource as pc.AnimTrack);
   const joints=['Hips','Spine','LeftUpLeg','RightUpLeg','LeftLeg','RightLeg','LeftFoot','RightFoot','LeftArm','RightArm','LeftForeArm','RightForeArm'];
   const bones=joints.map(n=>({name:n,node:model.findByName('mixamorig:'+n)}));
   let seated=false;
   function pose(){for(const {name,node} of bones){if(!node)continue;const q=node.getLocalRotation().clone();let x=0,y=0,z=0;if(name.endsWith('UpLeg'))x=-85;else if(name.endsWith('Leg'))x=95;else if(name.endsWith('Foot'))x=-10;else if(name.endsWith('ForeArm'))x=-45;else if(name.endsWith('Arm')){x=-25;z=name.startsWith('Left')?-15:15;}node.setLocalRotation(q.mul(new pc.Quat().setFromEulerAngles(x,y,z)));}}
-  function stand(){person.setLocalPosition(.65,0,2.85);person.setLocalEulerAngles(0,0,0);model.anim!.enabled=true;if(idle)model.anim!.baseLayer.play('ArmsCrossed');}
+  function stand(){person.setLocalPosition(.65,0,2.85);person.setLocalEulerAngles(0,0,0);model.anim!.enabled=true;if(idle)model.anim!.baseLayer?.play('ArmsCrossed');}
   stand();ride.disabled=false;status.textContent='R33 / 白崎いろは';
   ride.addEventListener('click',()=>{seated=!seated;if(seated){model.anim!.enabled=false;pose();person.setLocalPosition(-.43,-.38,.05);ride.textContent='降車';}else{stand();ride.textContent='乗車';}});
   let yaw=30,pitch=22,dist=9.5;
