@@ -8,7 +8,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.34';
+const VERSION='0.0.35';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -78,6 +78,7 @@ async function start(){
   const signCanvas=document.createElement('canvas');signCanvas.width=1024;signCanvas.height=128;const ctx=signCanvas.getContext('2d')!;ctx.fillStyle='#101820';ctx.fillRect(0,0,1024,128);ctx.fillStyle='#e4edf5';ctx.font='bold 76px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('TOUGE NEXT  GARAGE',512,64);
   const signTexture=new pc.Texture(app.graphicsDevice,{width:1024,height:128,mipmaps:true});signTexture.setSource(signCanvas);const signMat=new pc.StandardMaterial();signMat.diffuseMap=signTexture;signMat.emissiveMap=signTexture;signMat.emissive=new pc.Color(.6,.6,.6);signMat.update();
   const sign=new pc.Entity('Garage sign');sign.addComponent('render',{type:'plane',material:signMat});sign.setPosition(0,4.08,6.655);sign.setEulerAngles(-90,0,180);sign.setLocalScale(5.4,1,.64);app.root.addChild(sign);
+  if(localStorage.getItem('next-buildings')!=='off'){
   // Night suburban streetscape surrounding the existing workshop.
   const roadMat=mat([.055,.06,.07],.03,.35),curbMat=mat([.36,.37,.38],0,.35),fenceMat=mat([.17,.19,.21],.55,.45),paint=mat([.62,.65,.64],0,.5);
   const warm=mat([.8,.63,.32],0,.4);warm.emissive=new pc.Color(.95,.65,.28);warm.emissiveIntensity=.8;warm.update();
@@ -122,6 +123,7 @@ async function start(){
   for(const x of [-30,-15,0,15,30]){box('street lamp pole',[x,2.7,-14.1],[.13,5.4,.13],fenceMat);box('street lamp arm',[x,5.35,-15],[.12,.12,1.8],fenceMat);box('street lamp head',[x,5.28,-15.85],[.42,.16,.65],lampMat);if(Math.abs(x)<=15){const l=new pc.Entity('Street light');l.addComponent('light',{type:'omni',color:new pc.Color(1,.79,.52),intensity:1.25,range:11});l.setPosition(x,5.1,-15.85);app.root.addChild(l);}}
   for(const x of [-18,18]){box('utility pole',[x,3.5,-24],[.22,7,.22],concrete);box('utility crossbar',[x,6.5,-24],[2.1,.12,.12],trim);}
   for(const x of [-.7,0,.7])box('overhead cable',[0,6.45,-24+x],[36,.035,.035],trim);
+  }
   camera.camera!.farClip=130;
   const testButton=document.createElement('button');testButton.textContent='物理TEST';testButton.onclick=()=>{location.search='?physics=1';};document.querySelector('nav')!.appendChild(testButton);
   const car=new pc.Entity('R33');app.root.addChild(car);
