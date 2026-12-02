@@ -22,6 +22,7 @@ async function start(){
   }
   box('garage-floor',[0,-.18,0],[14,.3,13],floor);
   const car=new pc.Entity('R33');app.root.addChild(car);
+  const seatAnchor=new pc.Entity('DriverSeat');car.addChild(seatAnchor);
   const person=new pc.Entity('Iroha');car.addChild(person);
   const status=document.querySelector('#status')!;
   const ride=document.createElement('button');ride.textContent='乗車';ride.disabled=true;document.querySelector('nav')!.appendChild(ride);
@@ -45,9 +46,9 @@ async function start(){
   let seated=false;
   function pose(){
     for(const [n,q] of rest)n.setLocalRotation(q);
-    person.setLocalEulerAngles(0,180,0);person.setLocalPosition(0,0,0);
+    person.reparent(seatAnchor);seatAnchor.setLocalPosition(selected==='SR14'?.38:.39,selected==='SR14'?.34:.37,selected==='SR14'?.10:.16);person.setLocalEulerAngles(0,180,0);person.setLocalPosition(0,0,0);
     const hips=bone('Hips');if(!hips)return;
-    const seat=selected==='SR14'?new pc.Vec3(.38,.34,.10):new pc.Vec3(.39,.37,.16);person.setPosition(car.getWorldTransform().transformPoint(seat).sub(hips.getPosition()).add(person.getPosition()));
+    person.setPosition(seatAnchor.getPosition().clone().sub(hips.getPosition()).add(person.getPosition()));
     for(const side of ['Left','Right']){
       const sign=side==='Left'?-1:1;
       aim(side+'UpLeg',side+'Leg',new pc.Vec3(.39+sign*.12,.36,-.29));
@@ -57,7 +58,7 @@ async function start(){
       aim(side+'ForeArm',side+'Hand',grip);
     }
   }
-  function stand(){for(const [n,q] of rest)n.setLocalRotation(q);const b=bounds(vehicle);person.setLocalPosition((b?.halfExtents.x??.9)+.65,0,selected==='SR14'?.10:.15);person.setLocalEulerAngles(0,0,0);model.anim!.enabled=true;if(idle)model.anim!.baseLayer?.play('ArmsCrossed');}
+  function stand(){person.reparent(car);for(const [n,q] of rest)n.setLocalRotation(q);const b=bounds(vehicle);person.setLocalPosition((b?.halfExtents.x??.9)+.65,0,selected==='SR14'?.10:.15);person.setLocalEulerAngles(0,0,0);model.anim!.enabled=true;if(idle)model.anim!.baseLayer?.play('ArmsCrossed');}
   stand();ride.disabled=false;status.textContent='RG33 / 白崎いろは';
   ride.addEventListener('click',()=>{seated=!seated;if(seated){model.anim!.enabled=false;pose();ride.textContent='降車';}else{stand();ride.textContent='乗車';}});
   const garage=document.createElement('button');garage.textContent='ガレージ';garage.style.cssText='position:fixed;left:12px;bottom:64px;z-index:20';root.appendChild(garage);
