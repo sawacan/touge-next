@@ -40,9 +40,9 @@ async function start(){
   const bones=joints.map(n=>({name:n,node:model.findByName('mixamorig:'+n)}));
   let seated=false;
   function pose(){for(const {name,node} of bones){if(!node)continue;const q=node.getLocalRotation().clone();let x=0,y=0,z=0;if(name.endsWith('UpLeg'))x=-85;else if(name.endsWith('Leg'))x=95;else if(name.endsWith('Foot'))x=-10;else if(name.endsWith('ForeArm'))x=-45;else if(name.endsWith('Arm')){x=-25;z=name.startsWith('Left')?-15:15;}node.setLocalRotation(q.mul(new pc.Quat().setFromEulerAngles(x,y,z)));}}
-  function stand(){person.setLocalPosition(.65,0,2.85);person.setLocalEulerAngles(0,0,0);model.anim!.enabled=true;if(idle)model.anim!.baseLayer?.play('ArmsCrossed');}
+  function stand(){person.setLocalPosition(1.65,0,.15);person.setLocalEulerAngles(0,0,0);model.anim!.enabled=true;if(idle)model.anim!.baseLayer?.play('ArmsCrossed');}
   stand();ride.disabled=false;status.textContent='R33 / 白崎いろは';
-  ride.addEventListener('click',()=>{seated=!seated;if(seated){model.anim!.enabled=false;pose();person.setLocalPosition(-.43,-.38,.05);ride.textContent='降車';}else{stand();ride.textContent='乗車';}});
+  ride.addEventListener('click',()=>{seated=!seated;if(seated){model.anim!.enabled=false;pose();person.setLocalPosition(.43,-.68,.05);ride.textContent='降車';}else{stand();ride.textContent='乗車';}});
   let yaw=30,pitch=22,dist=9.5;
   function updateCamera(){const a=yaw*Math.PI/180,b=pitch*Math.PI/180,t=new pc.Vec3(0,.8,0);camera.setPosition(t.x+Math.sin(a)*Math.cos(b)*dist,t.y+Math.sin(b)*dist,t.z+Math.cos(a)*Math.cos(b)*dist);camera.lookAt(t);}
   updateCamera();
@@ -53,7 +53,14 @@ async function start(){
   canvas.addEventListener('pointerdown',e=>{down=true;px=e.clientX;py=e.clientY;canvas.setPointerCapture(e.pointerId);});
   canvas.addEventListener('pointermove',e=>{if(!down)return;yaw+=(e.clientX-px)*.3;pitch=Math.min(70,Math.max(5,pitch-(e.clientY-py)*.2));px=e.clientX;py=e.clientY;updateCamera();});
   canvas.addEventListener('pointerup',()=>down=false);canvas.addEventListener('pointercancel',()=>down=false);
-  canvas.addEventListener('wheel',e=>{dist=Math.min(15,Math.max(4,dist+e.deltaY*.01));updateCamera();},{passive:true});
+  canvas.addEventListener('wheel',e=>{dist=Math.min(15,Math.max(1.8,dist+e.deltaY*.01));updateCamera();},{passive:true});
+  canvas.style.touchAction='none';
+  const touches=new Map<number,{x:number,y:number}>();
+  let pinch=0;
+  canvas.addEventListener('pointerdown',e=>{touches.set(e.pointerId,{x:e.clientX,y:e.clientY});if(touches.size===2){const [a,b]=[...touches.values()];pinch=Math.hypot(a.x-b.x,a.y-b.y);down=false;}});
+  canvas.addEventListener('pointermove',e=>{if(!touches.has(e.pointerId))return;touches.set(e.pointerId,{x:e.clientX,y:e.clientY});if(touches.size===2){const [a,b]=[...touches.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);if(pinch>0&&d>0)dist=Math.max(1.8,Math.min(15,dist*pinch/d));pinch=d;down=false;updateCamera();}});
+  function release(e:PointerEvent){touches.delete(e.pointerId);pinch=0;down=false;}
+  canvas.addEventListener('pointerup',release);canvas.addEventListener('pointercancel',release);
   let frames=0,time=0;app.on('update',(dt:number)=>{frames++;time+=dt;if(time>=1){document.querySelector('#fps')!.textContent='FPS '+Math.round(frames/time);frames=0;time=0;}});
   window.addEventListener('resize',()=>app.resizeCanvas());
 }
