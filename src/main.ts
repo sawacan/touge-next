@@ -7,7 +7,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.31';
+const VERSION='0.0.32';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -89,18 +89,18 @@ async function start(){
   for(const x of [-8,8]){box('front low wall',[x,.32,-12],[8,.64,.25],concrete);for(let a=x-4;a<=x+4;a+=2)box('front fence post',[a,.94,-12],[.08,.72,.08],fenceMat);for(const y of [.72,1.15])box('front fence rail',[x,y,-12],[8,.06,.065],fenceMat);}
   for(const x of [-4,4])box('entrance pillar',[x,.65,-12],[.48,1.3,.48],concrete);
   box('driveway',[0,-.075,-13.3],[7.6,.12,3.5],pavement);
-  function surface(material:pc.StandardMaterial,kind:string,repeat:number){
-    const n=256,cv=document.createElement('canvas');cv.width=cv.height=n;const c=cv.getContext('2d')!,im=c.createImageData(n,n),heights=new Float32Array(n*n);let seed=173;const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
-    for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=y*n+x;let v=.55+rand()*.24+.08*Math.sin(x*.17)*Math.cos(y*.11)+.06*Math.sin(x*.035+y*.049);if(kind==='siding')v-=y%32<2?.32:0;if(kind==='roof')v-=y%24<2||((x+(Math.floor(y/24)%2)*16)%32<2)?.24:0;heights[i]=v;const g=Math.max(0,Math.min(255,v*255));im.data.set([g,g,g,255],i*4);}
-    c.putImageData(im,0,0);const tex=new pc.Texture(app.graphicsDevice,{width:n,height:n,mipmaps:true,addressU:pc.ADDRESS_REPEAT,addressV:pc.ADDRESS_REPEAT});tex.setSource(cv);material.diffuseMap=tex;material.diffuseMapTiling=new pc.Vec2(repeat,repeat);
-    const nc=document.createElement('canvas');nc.width=nc.height=n;const ctx=nc.getContext('2d')!,ni=ctx.createImageData(n,n);for(let y=0;y<n;y++)for(let x=0;x<n;x++){const dx=(heights[y*n+(x+1)%n]-heights[y*n+(x+n-1)%n])*.65,dy=(heights[((y+1)%n)*n+x]-heights[((y+n-1)%n)*n+x])*.65;const l=Math.hypot(dx,dy,1);ni.data.set([128-dx/l*127,128-dy/l*127,128+127/l,255],(y*n+x)*4);}ctx.putImageData(ni,0,0);const normal=new pc.Texture(app.graphicsDevice,{width:n,height:n,mipmaps:true,addressU:pc.ADDRESS_REPEAT,addressV:pc.ADDRESS_REPEAT});normal.setSource(nc);material.normalMap=normal;material.normalMapTiling=new pc.Vec2(repeat,repeat);material.bumpiness=.35;material.gloss=.18;material.update();
-  }
-  surface(roadMat,'asphalt',24);surface(pavement,'asphalt',16);surface(concrete,'concrete',4);surface(curbMat,'concrete',5);
   camera.camera!.clearColor=new pc.Color(.025,.035,.065);
-  const tile=mat([.11,.12,.13],.12,.3),plaster=mat([.37,.35,.32],0,.25),metal=mat([.42,.43,.43],.3,.4);
-  surface(tile,'roof',5);const facades=[mat([.55,.51,.46],.02,.25),mat([.40,.44,.49],.02,.25),mat([.49,.48,.45],.02,.25)];for(const f of facades)surface(f,'siding',4);
+  const tile=mat([.19,.20,.22],.05,.2),plaster=mat([.37,.35,.32],0,.25),metal=mat([.42,.43,.43],.3,.4);
+  const facades=[mat([.55,.51,.46],.02,.25),mat([.40,.44,.49],.02,.25),mat([.49,.48,.45],.02,.25)];
+  const district=new pc.Entity('Residential buildings');app.root.addChild(district);
+  function materialMaps(id:string,materials:pc.StandardMaterial[],repeat:number){
+    for(const [suffix,normal] of [['Color',false],['NormalGL',true]] as const){
+      app.assets.loadFromUrl(import.meta.env.BASE_URL+'materials/'+id+'_1K-JPG_'+suffix+'.jpg','texture',(err,asset)=>{if(err||!asset)return;const tex=asset.resource as pc.Texture;tex.addressU=tex.addressV=pc.ADDRESS_REPEAT;for(const mat of materials){if(normal){mat.normalMap=tex;mat.normalMapTiling=new pc.Vec2(repeat,repeat);mat.bumpiness=.25;}else{mat.diffuseMap=tex;mat.diffuseMapTiling=new pc.Vec2(repeat,repeat);}mat.update();}});
+    }
+  }
+  materialMaps('Plaster001',facades,3);materialMaps('RoofingTiles002',[tile],3);materialMaps('Asphalt001',[roadMat,pavement],12);
   function house(x:number,z:number,w:number,d:number,h:number,i:number){
-    const facade=facades[i%3];
+    const before=new Set(app.root.children);const facade=facades[i%3];
     box('foundation',[x,.18,z],[w+.15,.36,d+.15],concrete);
     box('suburban building',[x,h/2+.18,z],[w,h,d],facade);
     const roofH=h+.18;
@@ -111,9 +111,12 @@ async function start(){
     box('entry door',[x,1.18,z+d/2+.08],[1.0,2.05,.15],trim);box('entry canopy',[x,2.4,z+d/2+.45],[1.65,.13,1.1],tile);box('entry step',[x,.12,z+d/2+.35],[1.55,.24,.8],concrete);
     box('AC unit',[x+w/2-1,.65,z+d/2+.38],[.85,.65,.45],metal);for(let k=0;k<5;k++)box('AC grille',[x+w/2-1,.43+k*.09,z+d/2+.62],[.65,.035,.025],trim);
     if(i%3===0){box('balcony floor',[x,h-1.9,z+d/2+.65],[w*.65,.18,1.35],concrete);box('balcony front',[x,h-1.45,z+d/2+1.25],[w*.65,.8,.12],facade);}
+    for(const e of [...app.root.children])if(!before.has(e))e.reparent(district);
   }
+  if(localStorage.getItem('next-buildings')!=='off'){
   for(let i=0;i<6;i++){house(-36+i*14,-32,8+(i%2)*2,7,4.5+(i%3)*1.2,i);house(-36+i*14,25,9,8,5+(i%3)*1.4,i+7);}
   for(let i=0;i<3;i++){house(-22, -7+i*12,8,8,4.8+i*.8,i+14);house(37,-7+i*12,8,8,5+i*.7,i+17);}
+  }
   for(const x of [-30,-15,0,15,30]){box('street lamp pole',[x,2.7,-14.1],[.13,5.4,.13],fenceMat);box('street lamp arm',[x,5.35,-15],[.12,.12,1.8],fenceMat);box('street lamp head',[x,5.28,-15.85],[.42,.16,.65],lampMat);if(Math.abs(x)<=15){const l=new pc.Entity('Street light');l.addComponent('light',{type:'omni',color:new pc.Color(1,.79,.52),intensity:1.25,range:11});l.setPosition(x,5.1,-15.85);app.root.addChild(l);}}
   for(const x of [-18,18]){box('utility pole',[x,3.5,-24],[.22,7,.22],concrete);box('utility crossbar',[x,6.5,-24],[2.1,.12,.12],trim);}
   for(const x of [-.7,0,.7])box('overhead cable',[0,6.45,-24+x],[36,.035,.035],trim);
@@ -151,7 +154,7 @@ async function start(){
 if(name==='SR14'){const silver=mat([.82,.85,.9],.65,.88);for(const r of vehicle.findComponents('render') as pc.RenderComponent[]){r.receiveShadows=false;for(const mi of r.meshInstances){if(/M_CarPaint(?:Normal)?_Max/.test(mi.node.name))mi.material=silver;}}}
 status.textContent=name+' / 白崎いろは';if(seated)pose();else stand();}catch(e){fail(e);}finally{garage.disabled=false;ride.disabled=false;}};}
   const ta=document.createElement('button');ta.textContent='TA';document.querySelector('nav')!.append(ta);ta.onclick=()=>{const panel=document.createElement('div');panel.className='ta-panel';const b=document.createElement('button');b.textContent='真・二ノ瀬 1.25倍 / START';b.onclick=()=>location.search='?ta='+selected+'&v='+VERSION+'&_='+Date.now();panel.append(b);const c=document.createElement('button');c.textContent='戻る';c.onclick=()=>panel.remove();panel.append(c);root.append(panel);};
-  const option=document.createElement('button');option.textContent='OPTION';document.querySelector('nav')!.append(option);option.onclick=()=>{const p=document.createElement('div');p.className='ta-panel';const b=document.createElement('button');b.textContent='操作配置';b.onclick=()=>{p.remove();controls(true);};p.append(b);const fx=document.createElement('button');const label=()=>fx.textContent='リアル描画: '+(localStorage.getItem('next-fx')==='off'?'OFF':'ON');label();fx.onclick=()=>{localStorage.setItem('next-fx',localStorage.getItem('next-fx')==='off'?'on':'off');label();location.reload();};p.append(fx);const close=document.createElement('button');close.textContent='戻る';close.onclick=()=>p.remove();p.append(close);root.append(p);};
+  const option=document.createElement('button');option.textContent='OPTION';document.querySelector('nav')!.append(option);option.onclick=()=>{const p=document.createElement('div');p.className='ta-panel';const b=document.createElement('button');b.textContent='操作配置';b.onclick=()=>{p.remove();controls(true);};p.append(b);const fx=document.createElement('button');const label=()=>fx.textContent='リアル描画: '+(localStorage.getItem('next-fx')==='off'?'OFF':'ON');label();fx.onclick=()=>{localStorage.setItem('next-fx',localStorage.getItem('next-fx')==='off'?'on':'off');label();location.reload();};p.append(fx);const buildings=document.createElement('button');buildings.textContent='周辺建物: '+(localStorage.getItem('next-buildings')==='off'?'OFF':'ON');buildings.onclick=()=>{localStorage.setItem('next-buildings',localStorage.getItem('next-buildings')==='off'?'on':'off');location.reload();};p.append(buildings);const close=document.createElement('button');close.textContent='戻る';close.onclick=()=>p.remove();p.append(close);root.append(p);};
   const refresh=document.createElement('button');refresh.textContent='更新確認';document.querySelector('nav')!.append(refresh);refresh.onclick=()=>{void checkUpdate(true);};
   const hide=document.createElement('button');hide.textContent='HIDE';document.querySelector('nav')!.appendChild(hide);
   let hidden=false;
