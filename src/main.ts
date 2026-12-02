@@ -1,12 +1,15 @@
 import * as pc from 'playcanvas';
 import './style.css';
+import {race,controls} from './ta';
+document.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('selectstart',e=>e.preventDefault());
 const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
 async function start(){
   const physicsTest=new URLSearchParams(location.search).has('physics');
-  if(physicsTest){
+  const raceName=new URLSearchParams(location.search).get('ta');
+  if(physicsTest||raceName){
     const base='https://developer.playcanvas.com/assets/modules/ammo/';
     await new Promise<void>((resolve,reject)=>{
       const timer=window.setTimeout(()=>reject(new Error('Ammo load timeout')),20000);
@@ -29,6 +32,7 @@ async function start(){
   function box(name:string,pos:[number,number,number],scale:[number,number,number],m:pc.StandardMaterial,parent:pc.Entity=app.root){
     const e=new pc.Entity(name);e.addComponent('render',{type:'box',material:m,castShadows:true,receiveShadows:true});e.setLocalPosition(...pos);e.setLocalScale(...scale);parent.addChild(e);return e;
   }
+  if(raceName){await race(app,camera,raceName==='SR14'?'SR14':'RG33');return;}
   box('garage-floor',[0,-.18,0],[14,.3,13],floor);
   if(physicsTest){
     const ground=new pc.Entity('Physics ground');app.root.addChild(ground);ground.setPosition(0,-.18,0);ground.addComponent('collision',{type:'box',halfExtents:new pc.Vec3(7,.15,6.5)});ground.addComponent('rigidbody',{type:'static'});
@@ -88,6 +92,8 @@ async function start(){
   for(const name of ['RG33','SR14']){const button=document.createElement('button');button.textContent=name;menu.appendChild(button);button.onclick=async()=>{if(name===selected){menu.style.display='none';return;}garage.disabled=true;ride.disabled=true;menu.style.display='none';try{const asset=name==='RG33'?carAsset:await load('https://raw.githubusercontent.com/sawacan/touge-battle/main/2018_vertex_ridge_s14_silvia_kouki.glb');const next=(asset.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity();vehicle.destroy();vehicle=next;fit(vehicle,car,name==='RG33'?4.72:4.50,false);selected=name;if(name==='SR14'){const q=new pc.Quat().setFromAxisAngle(new pc.Vec3(0,1,0),180);vehicle.setLocalRotation(q.clone().mul(vehicle.getLocalRotation().clone()));vehicle.setLocalPosition(q.transformVector(vehicle.getLocalPosition().clone()));}
 if(name==='SR14'){const silver=mat([.82,.85,.9],.65,.88);for(const r of vehicle.findComponents('render') as pc.RenderComponent[]){r.receiveShadows=false;for(const mi of r.meshInstances){if(/M_CarPaint(?:Normal)?_Max/.test(mi.node.name))mi.material=silver;}}}
 status.textContent=name+' / 白崎いろは';if(seated)pose();else stand();}catch(e){fail(e);}finally{garage.disabled=false;ride.disabled=false;}};}
+  const ta=document.createElement('button');ta.textContent='TA';document.querySelector('nav')!.append(ta);ta.onclick=()=>{const panel=document.createElement('div');panel.className='ta-panel';const b=document.createElement('button');b.textContent='真・二ノ瀬 1.25倍 / START';b.onclick=()=>location.search='?ta='+selected;panel.append(b);const c=document.createElement('button');c.textContent='戻る';c.onclick=()=>panel.remove();panel.append(c);root.append(panel);};
+  const option=document.createElement('button');option.textContent='OPTION';document.querySelector('nav')!.append(option);option.onclick=()=>controls(true);
   const hide=document.createElement('button');hide.textContent='HIDE';document.querySelector('nav')!.appendChild(hide);
   let hidden=false;
   const ui=Array.from(root.children).filter(e=>e!==canvas&&e.id!=='error') as HTMLElement[];
