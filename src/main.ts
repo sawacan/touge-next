@@ -7,7 +7,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.19';
+const VERSION='0.0.20';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -52,6 +52,31 @@ async function start(){
     app.on('update',()=>{status.textContent='Ammo / 高さ '+cube.getPosition().y.toFixed(2)+' m / '+(touched?'衝突検出 OK':'落下テスト中');});
     return;
   }
+  // Garage exterior, kept outside the race and physics-test scenes.
+  const concrete=mat([.24,.26,.29],.05,.32),cladding=mat([.12,.15,.19],.45,.48),trim=mat([.065,.075,.09],.6,.55),shutter=mat([.32,.35,.39],.65,.5),windowMat=mat([.035,.065,.09],.3,.85),pavement=mat([.075,.085,.10],.05,.3);
+  const lampMat=mat([.8,.85,.9],0,.3);lampMat.emissive=new pc.Color(.75,.85,1);lampMat.emissiveIntensity=2;lampMat.update();
+  box('parking asphalt',[0,-.36,0],[48,.3,48],pavement);
+  box('workshop foundation',[0,-.12,10],[18,.24,6],concrete);
+  box('workshop rear wall',[0,2.25,13],[18,4.5,.3],cladding);
+  for(const x of [-8.85,8.85])box('workshop side',[x,2.25,10],[.3,4.5,6],cladding);
+  box('workshop roof',[0,4.65,10],[18.7,.32,6.8],trim);
+  box('front fascia',[0,4.02,6.95],[18,.95,.35],cladding);
+  for(const x of [-8.6,-3,3,8.6])box('front column',[x,1.8,7],[.45,3.6,.55],concrete);
+  for(const x of [-5.8,0,5.8]){
+    box('roller shutter',[x,1.75,7.12],[5.1,3.5,.18],shutter);
+    for(let y=.12;y<3.5;y+=.19)box('shutter seam',[x,y,7.015],[5.05,.025,.045],trim);
+    box('shutter header',[x,3.55,6.91],[5.3,.22,.38],trim);
+    box('canopy light',[x,3.66,6.54],[1.5,.10,.18],lampMat);
+    const l=new pc.Entity('Workshop exterior light');l.addComponent('light',{type:'omni',color:new pc.Color(.76,.85,1),intensity:1.4,range:8});l.setPosition(x,3.35,6.1);app.root.addChild(l);
+  }
+  box('canopy',[0,3.85,6.15],[18.2,.22,1.9],trim);
+  for(const x of [-8.5,8.5]){box('side window',[x,3.95,7],[.55,.48,.12],windowMat);}
+  for(const x of [-5.8,0,5.8]){box('parking stripe',[x-2.45,-.024,4.5],[.10,.012,3.5],concrete);box('parking stop',[x,.075,5.8],[1.6,.15,.24],trim);}
+  box('sign backing',[0,4.08,6.73],[5.5,.66,.12],trim);
+  const signCanvas=document.createElement('canvas');signCanvas.width=1024;signCanvas.height=128;const ctx=signCanvas.getContext('2d')!;ctx.fillStyle='#101820';ctx.fillRect(0,0,1024,128);ctx.fillStyle='#e4edf5';ctx.font='bold 76px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('TOUGE NEXT  GARAGE',512,64);
+  const signTexture=new pc.Texture(app.graphicsDevice,{width:1024,height:128,mipmaps:true});signTexture.setSource(signCanvas);const signMat=new pc.StandardMaterial();signMat.diffuseMap=signTexture;signMat.emissiveMap=signTexture;signMat.emissive=new pc.Color(.6,.6,.6);signMat.update();
+  const sign=new pc.Entity('Garage sign');sign.addComponent('render',{type:'plane',material:signMat});sign.setPosition(0,4.08,6.655);sign.setEulerAngles(-90,0,0);sign.setLocalScale(5.4,1,.64);app.root.addChild(sign);
+  camera.camera!.farClip=130;
   const testButton=document.createElement('button');testButton.textContent='物理TEST';testButton.onclick=()=>{location.search='?physics=1';};document.querySelector('nav')!.appendChild(testButton);
   const car=new pc.Entity('R33');app.root.addChild(car);
   const seatAnchor=new pc.Entity('DriverSeat');car.addChild(seatAnchor);
