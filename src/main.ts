@@ -29,7 +29,8 @@ async function start(){
   function bounds(e:pc.Entity){const all=e.findComponents('render') as pc.RenderComponent[];let result:pc.BoundingBox|undefined;for(const r of all)for(const m of r.meshInstances){if(!result)result=m.aabb.clone();else result.add(m.aabb);}return result;}
   function fit(e:pc.Entity,parent:pc.Entity,length:number,vertical:boolean){parent.addChild(e);const b=bounds(e);if(!b)return;const size=vertical?b.halfExtents.y*2:Math.max(b.halfExtents.x,b.halfExtents.z)*2;const k=length/Math.max(size,.001);e.setLocalScale(k,k,k);e.setLocalPosition(-b.center.x*k,-(b.center.y-b.halfExtents.y)*k,-b.center.z*k);}
   const carAsset=await load('https://raw.githubusercontent.com/sawacan/touge-battle/main/R33_itasha_light.glb');
-  const vehicle=(carAsset.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity() as pc.Entity;fit(vehicle,car,4.72,false);
+  let vehicle=(carAsset.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity() as pc.Entity;fit(vehicle,car,4.72,false);
+  let selected='RG33';
   const charAsset=await load('https://raw.githubusercontent.com/sawacan/touge-next/main/Meshy_AI_model_20261202_animated_mixamo_All_animation.glb');
   const model=(charAsset.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity() as pc.Entity;fit(model,person,1.65,true);
   const clips=(charAsset.resource as {animations:pc.Asset[]}).animations as pc.Asset[];
@@ -46,25 +47,29 @@ async function start(){
     for(const [n,q] of rest)n.setLocalRotation(q);
     person.setLocalEulerAngles(0,180,0);person.setLocalPosition(0,0,0);
     const hips=bone('Hips');if(!hips)return;
-    const seat=new pc.Vec3(.39,.37,.16);person.setPosition(seat.clone().sub(hips.getPosition()));
+    const seat=selected==='SR14'?new pc.Vec3(.38,.34,.10):new pc.Vec3(.39,.37,.16);person.setPosition(seat.clone().sub(hips.getPosition()));
     for(const side of ['Left','Right']){
       const sign=side==='Left'?-1:1;
       aim(side+'UpLeg',side+'Leg',new pc.Vec3(.39+sign*.12,.36,-.29));
       aim(side+'Leg',side+'Foot',new pc.Vec3(.39+sign*.12,.13,-.68));
-      const grip=new pc.Vec3(.39+sign*.145,.72,-.49);
+      const grip=selected==='SR14'?new pc.Vec3(.38+sign*.145,.69,-.55):new pc.Vec3(.39+sign*.145,.72,-.49);
       for(let i=0;i<12;i++){aim(side+'ForeArm',side+'Hand',grip);aim(side+'Arm',side+'Hand',grip);}
       aim(side+'ForeArm',side+'Hand',grip);
     }
   }
-  function stand(){for(const [n,q] of rest)n.setLocalRotation(q);person.setLocalPosition(1.65,0,.15);person.setLocalEulerAngles(0,0,0);model.anim!.enabled=true;if(idle)model.anim!.baseLayer?.play('ArmsCrossed');}
-  stand();ride.disabled=false;status.textContent='R33 / 白崎いろは';
+  function stand(){for(const [n,q] of rest)n.setLocalRotation(q);person.setLocalPosition(1.65,0,.15);person.setLocalEulerAngles(0,180,0);model.anim!.enabled=true;if(idle)model.anim!.baseLayer?.play('ArmsCrossed');}
+  stand();ride.disabled=false;status.textContent='RG33 / 白崎いろは';
   ride.addEventListener('click',()=>{seated=!seated;if(seated){model.anim!.enabled=false;pose();ride.textContent='降車';}else{stand();ride.textContent='乗車';}});
-  let yaw=30,pitch=22,dist=9.5;
+  const garage=document.createElement('button');garage.textContent='ガレージ';garage.style.cssText='position:fixed;left:12px;bottom:64px;z-index:20';root.appendChild(garage);
+  const menu=document.createElement('div');menu.style.cssText='display:none;position:fixed;left:12px;bottom:110px;z-index:21;background:#111b2a;padding:12px;border-radius:8px';root.appendChild(menu);
+  garage.onclick=()=>{menu.style.display=menu.style.display==='none'?'flex':'none';};
+  for(const name of ['RG33','SR14']){const button=document.createElement('button');button.textContent=name;menu.appendChild(button);button.onclick=async()=>{if(name===selected){menu.style.display='none';return;}garage.disabled=true;ride.disabled=true;menu.style.display='none';try{const asset=name==='RG33'?carAsset:await load('https://raw.githubusercontent.com/sawacan/touge-battle/main/2018_vertex_ridge_s14_silvia_kouki.glb');const next=(asset.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity();vehicle.destroy();vehicle=next;fit(vehicle,car,name==='RG33'?4.72:4.50,false);selected=name;status.textContent=name+' / 白崎いろは';if(seated)pose();else stand();}catch(e){fail(e);}finally{garage.disabled=false;ride.disabled=false;}};}
+  let yaw=150,pitch=22,dist=9.5;
   function updateCamera(){const a=yaw*Math.PI/180,b=pitch*Math.PI/180,t=new pc.Vec3(0,.8,0);camera.setPosition(t.x+Math.sin(a)*Math.cos(b)*dist,t.y+Math.sin(b)*dist,t.z+Math.cos(a)*Math.cos(b)*dist);camera.lookAt(t);}
   updateCamera();
   document.querySelector('#left')!.addEventListener('click',()=>{yaw-=16;updateCamera();});
   document.querySelector('#right')!.addEventListener('click',()=>{yaw+=16;updateCamera();});
-  document.querySelector('#reset')!.addEventListener('click',()=>{yaw=30;pitch=22;dist=9.5;updateCamera();});
+  document.querySelector('#reset')!.addEventListener('click',()=>{yaw=150;pitch=22;dist=9.5;updateCamera();});
   let down=false,px=0,py=0;
   canvas.addEventListener('pointerdown',e=>{down=true;px=e.clientX;py=e.clientY;canvas.setPointerCapture(e.pointerId);});
   canvas.addEventListener('pointermove',e=>{if(!down)return;yaw+=(e.clientX-px)*.3;pitch=Math.min(70,Math.max(5,pitch-(e.clientY-py)*.2));px=e.clientX;py=e.clientY;updateCamera();});
