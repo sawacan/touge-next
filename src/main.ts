@@ -6,6 +6,11 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
+const VERSION='0.0.12';
+let checking=false;
+async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(force||data.version!==VERSION){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
+window.addEventListener('pageshow',()=>{void checkUpdate();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkUpdate();});
 async function start(){
   const physicsTest=new URLSearchParams(location.search).has('physics');
   const raceName=new URLSearchParams(location.search).get('ta');
@@ -94,6 +99,7 @@ if(name==='SR14'){const silver=mat([.82,.85,.9],.65,.88);for(const r of vehicle.
 status.textContent=name+' / 白崎いろは';if(seated)pose();else stand();}catch(e){fail(e);}finally{garage.disabled=false;ride.disabled=false;}};}
   const ta=document.createElement('button');ta.textContent='TA';document.querySelector('nav')!.append(ta);ta.onclick=()=>{const panel=document.createElement('div');panel.className='ta-panel';const b=document.createElement('button');b.textContent='真・二ノ瀬 1.25倍 / START';b.onclick=()=>location.search='?ta='+selected;panel.append(b);const c=document.createElement('button');c.textContent='戻る';c.onclick=()=>panel.remove();panel.append(c);root.append(panel);};
   const option=document.createElement('button');option.textContent='OPTION';document.querySelector('nav')!.append(option);option.onclick=()=>controls(true);
+  const refresh=document.createElement('button');refresh.textContent='更新確認';document.querySelector('nav')!.append(refresh);refresh.onclick=()=>{void checkUpdate(true);};
   const hide=document.createElement('button');hide.textContent='HIDE';document.querySelector('nav')!.appendChild(hide);
   let hidden=false;
   const ui=Array.from(root.children).filter(e=>e!==canvas&&e.id!=='error') as HTMLElement[];
