@@ -5,6 +5,15 @@ const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label',
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
 async function start(){
+  const physicsTest=new URLSearchParams(location.search).has('physics');
+  if(physicsTest){
+    const base='https://developer.playcanvas.com/assets/modules/ammo/';
+    await new Promise<void>((resolve,reject)=>{
+      const timer=window.setTimeout(()=>reject(new Error('Ammo load timeout')),20000);
+      pc.WasmModule.setConfig('Ammo',{glueUrl:base+'ammo.wasm.js',wasmUrl:base+'ammo.wasm.wasm',fallbackUrl:base+'ammo.js',errorHandler:()=>{clearTimeout(timer);reject(new Error('Ammo load failed'));}});
+      pc.WasmModule.getInstance('Ammo',()=>{clearTimeout(timer);resolve();});
+    });
+  }
   const app=new pc.Application(canvas,{graphicsDeviceOptions:{antialias:true,powerPreference:'high-performance'}});
   app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);app.setCanvasResolution(pc.RESOLUTION_AUTO);
   app.graphicsDevice.maxPixelRatio=Math.min(window.devicePixelRatio||1,2);
@@ -21,6 +30,18 @@ async function start(){
     const e=new pc.Entity(name);e.addComponent('render',{type:'box',material:m,castShadows:true,receiveShadows:true});e.setLocalPosition(...pos);e.setLocalScale(...scale);parent.addChild(e);return e;
   }
   box('garage-floor',[0,-.18,0],[14,.3,13],floor);
+  if(physicsTest){
+    const ground=new pc.Entity('Physics ground');app.root.addChild(ground);ground.setPosition(0,-.18,0);ground.addComponent('collision',{type:'box',halfExtents:new pc.Vec3(7,.15,6.5)});ground.addComponent('rigidbody',{type:'static'});
+    const cube=box('Bullet test',[0,4,0],[1,1,1],orange);cube.setEulerAngles(15,20,25);cube.addComponent('collision',{type:'box',halfExtents:new pc.Vec3(.5,.5,.5)});cube.addComponent('rigidbody',{type:'dynamic',mass:10,restitution:.35});
+    camera.setPosition(6,4,8);camera.lookAt(0,1.5,0);
+    const status=document.querySelector('#status')!;document.querySelector('nav')!.replaceChildren();
+    const reset=document.createElement('button');reset.textContent='落下リセット';document.querySelector('nav')!.appendChild(reset);
+    let touched=false;cube.collision!.on('collisionstart',()=>{touched=true;});
+    reset.onclick=()=>{touched=false;cube.rigidbody!.teleport(0,4,0,15,20,25);cube.rigidbody!.linearVelocity=new pc.Vec3();cube.rigidbody!.angularVelocity=new pc.Vec3();};
+    app.on('update',()=>{status.textContent='Ammo / 高さ '+cube.getPosition().y.toFixed(2)+' m / '+(touched?'衝突検出 OK':'落下テスト中');});
+    return;
+  }
+  const testButton=document.createElement('button');testButton.textContent='物理TEST';testButton.onclick=()=>{location.search='?physics=1';};document.querySelector('nav')!.appendChild(testButton);
   const car=new pc.Entity('R33');app.root.addChild(car);
   const seatAnchor=new pc.Entity('DriverSeat');car.addChild(seatAnchor);
   const person=new pc.Entity('Iroha');car.addChild(person);
