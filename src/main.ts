@@ -7,7 +7,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.30';
+const VERSION='0.0.31';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -89,9 +89,18 @@ async function start(){
   for(const x of [-8,8]){box('front low wall',[x,.32,-12],[8,.64,.25],concrete);for(let a=x-4;a<=x+4;a+=2)box('front fence post',[a,.94,-12],[.08,.72,.08],fenceMat);for(const y of [.72,1.15])box('front fence rail',[x,y,-12],[8,.06,.065],fenceMat);}
   for(const x of [-4,4])box('entrance pillar',[x,.65,-12],[.48,1.3,.48],concrete);
   box('driveway',[0,-.075,-13.3],[7.6,.12,3.5],pavement);
+  function surface(material:pc.StandardMaterial,kind:string,repeat:number){
+    const n=256,cv=document.createElement('canvas');cv.width=cv.height=n;const c=cv.getContext('2d')!,im=c.createImageData(n,n),heights=new Float32Array(n*n);let seed=173;const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){const i=y*n+x;let v=.55+rand()*.24+.08*Math.sin(x*.17)*Math.cos(y*.11)+.06*Math.sin(x*.035+y*.049);if(kind==='siding')v-=y%32<2?.32:0;if(kind==='roof')v-=y%24<2||((x+(Math.floor(y/24)%2)*16)%32<2)?.24:0;heights[i]=v;const g=Math.max(0,Math.min(255,v*255));im.data.set([g,g,g,255],i*4);}
+    c.putImageData(im,0,0);const tex=new pc.Texture(app.graphicsDevice,{width:n,height:n,mipmaps:true,addressU:pc.ADDRESS_REPEAT,addressV:pc.ADDRESS_REPEAT});tex.setSource(cv);material.diffuseMap=tex;material.diffuseMapTiling=new pc.Vec2(repeat,repeat);
+    const nc=document.createElement('canvas');nc.width=nc.height=n;const ctx=nc.getContext('2d')!,ni=ctx.createImageData(n,n);for(let y=0;y<n;y++)for(let x=0;x<n;x++){const dx=(heights[y*n+(x+1)%n]-heights[y*n+(x+n-1)%n])*.65,dy=(heights[((y+1)%n)*n+x]-heights[((y+n-1)%n)*n+x])*.65;const l=Math.hypot(dx,dy,1);ni.data.set([128-dx/l*127,128-dy/l*127,128+127/l,255],(y*n+x)*4);}ctx.putImageData(ni,0,0);const normal=new pc.Texture(app.graphicsDevice,{width:n,height:n,mipmaps:true,addressU:pc.ADDRESS_REPEAT,addressV:pc.ADDRESS_REPEAT});normal.setSource(nc);material.normalMap=normal;material.normalMapTiling=new pc.Vec2(repeat,repeat);material.bumpiness=.35;material.gloss=.18;material.update();
+  }
+  surface(roadMat,'asphalt',24);surface(pavement,'asphalt',16);surface(concrete,'concrete',4);surface(curbMat,'concrete',5);
+  camera.camera!.clearColor=new pc.Color(.025,.035,.065);
   const tile=mat([.11,.12,.13],.12,.3),plaster=mat([.37,.35,.32],0,.25),metal=mat([.42,.43,.43],.3,.4);
+  surface(tile,'roof',5);const facades=[mat([.55,.51,.46],.02,.25),mat([.40,.44,.49],.02,.25),mat([.49,.48,.45],.02,.25)];for(const f of facades)surface(f,'siding',4);
   function house(x:number,z:number,w:number,d:number,h:number,i:number){
-    const facade=mat(i%3===0?[.34,.32,.29]:i%3===1?[.23,.26,.30]:[.30,.31,.32],.02,.25);
+    const facade=facades[i%3];
     box('foundation',[x,.18,z],[w+.15,.36,d+.15],concrete);
     box('suburban building',[x,h/2+.18,z],[w,h,d],facade);
     const roofH=h+.18;
