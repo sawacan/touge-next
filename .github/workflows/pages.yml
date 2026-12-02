@@ -20,6 +20,8 @@ jobs:
           node-version: '22'
       - name: Install
         run: npm install
+      - name: Fetch PBR materials
+        run: python3 scripts/materials.py
       - name: Build
         run: npm run build
       - uses: actions/upload-pages-artifact@v3
