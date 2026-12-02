@@ -101,6 +101,14 @@ status.textContent=name+' / 白崎いろは';if(seated)pose();else stand();}catc
   hide.onclick=()=>{hidden=true;menu.style.display='none';for(const e of ui){displays.set(e,e.style.display);e.style.display='none';}};
   canvas.addEventListener('pointerdown',e=>{if(!hidden)return;hidden=false;for(const el of ui)el.style.display=displays.get(el)??'';e.stopImmediatePropagation();},{capture:true});
   let yaw=-30,pitch=22,dist=9.5;
+  let lastInteraction=performance.now(),held=false;
+  const wake=()=>{lastInteraction=performance.now();};
+  window.addEventListener('pointerdown',()=>{held=true;wake();});
+  window.addEventListener('pointerup',()=>{held=false;wake();});
+  window.addEventListener('pointercancel',()=>{held=false;wake();});
+  window.addEventListener('pointermove',()=>{if(held)wake();});
+  window.addEventListener('wheel',wake);
+  app.on('update',(dt:number)=>{if(!held&&performance.now()-lastInteraction>5000){yaw+=dt*7;pitch+=(16-pitch)*Math.min(1,dt*2);updateCamera();}});
   function updateCamera(){const a=yaw*Math.PI/180,b=pitch*Math.PI/180,t=new pc.Vec3(0,.8,0);camera.setPosition(t.x+Math.sin(a)*Math.cos(b)*dist,t.y+Math.sin(b)*dist,t.z+Math.cos(a)*Math.cos(b)*dist);camera.lookAt(t);}
   updateCamera();
   document.querySelector('#left')!.addEventListener('click',()=>{yaw-=16;updateCamera();});
