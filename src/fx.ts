@@ -5,8 +5,8 @@ export function cinematic(app:pc.Application,camera:pc.Entity,race:boolean){
  try{
  const frame=new pc.CameraFrame(app,camera.camera!);
  frame.rendering.toneMapping=pc.TONEMAP_ACES;
- frame.rendering.renderTargetScale=.8;
- frame.bloom.intensity=.065;
+ frame.rendering.renderTargetScale=1;
+ frame.bloom.intensity=.035;
  frame.ssao.type=pc.SSAOTYPE_COMBINE;
  frame.update();
  }catch(e){console.warn('Cinematic fallback',e);}
