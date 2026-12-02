@@ -36,13 +36,29 @@ async function start(){
   const idle=clips.find(x=>x.name.includes('01a235df'))??clips[2];
   model.addComponent('anim',{activate:true});
   if(idle)model.anim!.assignAnimation('ArmsCrossed',idle.resource as pc.AnimTrack);
-  const joints=['Hips','Spine','LeftUpLeg','RightUpLeg','LeftLeg','RightLeg','LeftFoot','RightFoot','LeftArm','RightArm','LeftForeArm','RightForeArm'];
-  const bones=joints.map(n=>({name:n,node:model.findByName('mixamorig:'+n)}));
+  const bone=(n:string)=>model.findByName('mixamorig:'+n);
+  const rest=new Map<pc.GraphNode,pc.Quat>();
+  function capture(n:pc.GraphNode){rest.set(n,n.getLocalRotation().clone());for(const c of n.children)capture(c);}
+  capture(model);
+  function aim(n:string,child:string,target:pc.Vec3){const a=bone(n),b=bone(child);if(!a||!b)return;const from=b.getPosition().clone().sub(a.getPosition()).normalize(),to=target.clone().sub(a.getPosition()).normalize();const axis=new pc.Vec3().cross(from,to);const dot=pc.math.clamp(from.dot(to),-1,1);if(axis.lengthSq()<1e-9){if(dot>0)return;axis.cross(from,new pc.Vec3(1,0,0));if(axis.lengthSq()<1e-9)axis.cross(from,new pc.Vec3(0,0,1));}const q=new pc.Quat().setFromAxisAngle(axis.normalize(),Math.acos(dot)*180/Math.PI);a.setRotation(q.mul(a.getRotation().clone()));}
   let seated=false;
-  function pose(){for(const {name,node} of bones){if(!node)continue;const q=node.getLocalRotation().clone();let x=0,y=0,z=0;if(name.endsWith('UpLeg'))x=-85;else if(name.endsWith('Leg'))x=95;else if(name.endsWith('Foot'))x=-10;else if(name.endsWith('ForeArm'))x=-45;else if(name.endsWith('Arm')){x=-25;z=name.startsWith('Left')?-15:15;}node.setLocalRotation(q.mul(new pc.Quat().setFromEulerAngles(x,y,z)));}}
-  function stand(){person.setLocalPosition(1.65,0,.15);person.setLocalEulerAngles(0,0,0);model.anim!.enabled=true;if(idle)model.anim!.baseLayer?.play('ArmsCrossed');}
+  function pose(){
+    for(const [n,q] of rest)n.setLocalRotation(q);
+    person.setLocalEulerAngles(0,180,0);person.setLocalPosition(0,0,0);
+    const hips=bone('Hips');if(!hips)return;
+    const seat=new pc.Vec3(.39,.37,.16);person.setPosition(seat.clone().sub(hips.getPosition()));
+    for(const side of ['Left','Right']){
+      const sign=side==='Left'?-1:1;
+      aim(side+'UpLeg',side+'Leg',new pc.Vec3(.39+sign*.12,.36,-.29));
+      aim(side+'Leg',side+'Foot',new pc.Vec3(.39+sign*.12,.13,-.68));
+      const grip=new pc.Vec3(.39+sign*.145,.72,-.49);
+      for(let i=0;i<12;i++){aim(side+'ForeArm',side+'Hand',grip);aim(side+'Arm',side+'Hand',grip);}
+      aim(side+'ForeArm',side+'Hand',grip);
+    }
+  }
+  function stand(){for(const [n,q] of rest)n.setLocalRotation(q);person.setLocalPosition(1.65,0,.15);person.setLocalEulerAngles(0,0,0);model.anim!.enabled=true;if(idle)model.anim!.baseLayer?.play('ArmsCrossed');}
   stand();ride.disabled=false;status.textContent='R33 / 白崎いろは';
-  ride.addEventListener('click',()=>{seated=!seated;if(seated){model.anim!.enabled=false;pose();person.setLocalPosition(.43,-.68,.05);ride.textContent='降車';}else{stand();ride.textContent='乗車';}});
+  ride.addEventListener('click',()=>{seated=!seated;if(seated){model.anim!.enabled=false;pose();ride.textContent='降車';}else{stand();ride.textContent='乗車';}});
   let yaw=30,pitch=22,dist=9.5;
   function updateCamera(){const a=yaw*Math.PI/180,b=pitch*Math.PI/180,t=new pc.Vec3(0,.8,0);camera.setPosition(t.x+Math.sin(a)*Math.cos(b)*dist,t.y+Math.sin(b)*dist,t.z+Math.cos(a)*Math.cos(b)*dist);camera.lookAt(t);}
   updateCamera();
