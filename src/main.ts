@@ -7,7 +7,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.20';
+const VERSION='0.0.21';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -118,7 +118,7 @@ status.textContent=name+' / 白崎いろは';if(seated)pose();else stand();}catc
   const displays=new Map<HTMLElement,string>();
   hide.onclick=()=>{hidden=true;menu.style.display='none';for(const e of ui){displays.set(e,e.style.display);e.style.display='none';}};
   canvas.addEventListener('pointerdown',e=>{if(!hidden)return;hidden=false;for(const el of ui)el.style.display=displays.get(el)??'';e.stopImmediatePropagation();},{capture:true});
-  let yaw=-30,pitch=22,dist=9.5;
+  let yaw=145,pitch=5,dist=5.8;
   let lastInteraction=performance.now(),held=false;
   const wake=()=>{lastInteraction=performance.now();};
   window.addEventListener('pointerdown',()=>{held=true;wake();});
@@ -127,11 +127,11 @@ status.textContent=name+' / 白崎いろは';if(seated)pose();else stand();}catc
   window.addEventListener('pointermove',()=>{if(held)wake();});
   window.addEventListener('wheel',wake);
   app.on('update',(dt:number)=>{if(!held&&performance.now()-lastInteraction>5000){yaw+=dt*7;pitch+=(5-pitch)*Math.min(1,dt*2);updateCamera();}});
-  function updateCamera(){const a=yaw*Math.PI/180,b=pitch*Math.PI/180,t=new pc.Vec3(0,.8,0);camera.setPosition(t.x+Math.sin(a)*Math.cos(b)*dist,t.y+Math.sin(b)*dist,t.z+Math.cos(a)*Math.cos(b)*dist);camera.lookAt(t);}
+  function updateCamera(){const a=yaw*Math.PI/180,b=pitch*Math.PI/180,t=new pc.Vec3(0,.8,0);const dir=new pc.Vec3(Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b));let safe=dist;if(dir.z>0)safe=Math.min(safe,6.1/dir.z);camera.setPosition(t.clone().add(dir.mulScalar(safe)));camera.lookAt(t);}
   updateCamera();
   document.querySelector('#left')!.addEventListener('click',()=>{yaw-=16;updateCamera();});
   document.querySelector('#right')!.addEventListener('click',()=>{yaw+=16;updateCamera();});
-  document.querySelector('#reset')!.addEventListener('click',()=>{yaw=-30;pitch=22;dist=9.5;updateCamera();});
+  document.querySelector('#reset')!.addEventListener('click',()=>{yaw=145;pitch=5;dist=5.8;updateCamera();});
   let down=false,px=0,py=0;
   canvas.addEventListener('pointerdown',e=>{down=true;px=e.clientX;py=e.clientY;canvas.setPointerCapture(e.pointerId);});
   canvas.addEventListener('pointermove',e=>{if(!down)return;yaw+=(e.clientX-px)*.3;pitch=Math.min(70,Math.max(5,pitch-(e.clientY-py)*.2));px=e.clientX;py=e.clientY;updateCamera();});
