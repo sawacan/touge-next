@@ -1,6 +1,6 @@
 import * as pc from 'playcanvas';
 export function filmMode(){return localStorage.getItem('next-fx')==='film';}
-export function animeMode(){return localStorage.getItem('next-fx')==='anime';}
+export function animeMode(){return ['anime','toon'].includes(localStorage.getItem('next-fx')??'');}
 export function realMode(){return localStorage.getItem('next-fx')!=='off';}
 export function cinematic(app:pc.Application,camera:pc.Entity,race:boolean){
  if(!realMode())return;
