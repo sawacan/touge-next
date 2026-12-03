@@ -20,23 +20,24 @@ async function wheels(app:pc.Application,vehicle:pc.Entity,car:pc.Entity,name:st
  const previous=wheelState.get(vehicle);if(previous?.key===key)return;
  if(previous){for(const m of previous.hidden)m.visible=true;for(const n of previous.nodes)n.destroy();for(const m of previous.moves)m.node.setLocalPosition(m.pos);}
  const state={key,hidden:[] as pc.MeshInstance[],nodes:[] as pc.Entity[],moves:[] as {node:pc.Entity,pos:pc.Vec3}[]};wheelState.set(vehicle,state);
+ for(const child of [...car.children])if(child.name==='Custom wheel assembly')child.destroy();
  const all=(vehicle.findComponents('render') as pc.RenderComponent[]).flatMap(r=>r.meshInstances);
- const inv=car.getWorldTransform().clone().invert();
  const group=(items:pc.MeshInstance[],tr:pc.Mat4)=>{const g:pc.MeshInstance[][]=[[],[],[],[]];for(const m of items){const p=tr.transformPoint(m.aabb.center);if(Math.abs(p.x)<.3||Math.abs(p.z)<.5||p.y>1)continue;g[(p.x>0?1:0)+(p.z>0?2:0)].push(m);}return g;};
+ const inv=car.getWorldTransform().clone().invert();
  const tg=group(all.filter(m=>rim(m,name)),inv);
  if(tg.some(g=>!g.length))return;
  const tires=group(all.filter(m=>/tire|tyre/i.test(m.node.name+' '+(m.material?.name||''))),inv);
  const box=(items:pc.MeshInstance[])=>{const b=items[0].aabb.clone();for(const m of items.slice(1))b.add(m.aabb);return b;};
  if(choice!=='stock'&&choice!==name&&cars[choice]&&name==='RB34'){
  let pending=wheelAssets.get(choice);if(!pending){pending=new Promise<pc.Asset>((resolve,reject)=>app.assets.loadFromUrl(cars[choice].url,'container',(e,a)=>e||!a?reject(e):resolve(a)));wheelAssets.set(choice,pending);}
- let asset:pc.Asset;try{asset=await pending;}catch(e){wheelAssets.delete(choice);console.warn(e);return;}if(wheelState.get(vehicle)!==state||!vehicle.parent)return;
+ let asset:pc.Asset;try{asset=await pending;}catch(e){wheelAssets.delete(choice);console.warn(e);return;}if(wheelState.get(vehicle)!==state||!vehicle.parent||!vehicle.parent.parent)return;
  let donorRoot=donors.get(choice);if(!donorRoot){donorRoot=new pc.Entity('Wheel source');app.root.addChild(donorRoot);const donor=(asset.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity();fitCar(donor,donorRoot,choice);donors.set(choice,donorRoot);}
  const sg=group((donorRoot.findComponents('render') as pc.RenderComponent[]).flatMap(r=>r.meshInstances).filter(m=>rim(m,choice)),donorRoot.getWorldTransform().clone().invert());
  if(sg.some(g=>!g.length)){console.warn('RB33 rim candidates', (donorRoot.findComponents('render') as pc.RenderComponent[]).flatMap(r=>r.meshInstances).map(m=>({node:m.node.name,material:m.material?.name,center:m.aabb.center.toString(),half:m.aabb.halfExtents.toString()})));donorRoot.enabled=false;return;}
  try{
  if(tires.some(g=>!g.length))throw Error('Cannot isolate all four stock tires');
  const localBox=(items:pc.MeshInstance[],tr:pc.Mat4)=>{const lo=new pc.Vec3(Infinity,Infinity,Infinity),hi=new pc.Vec3(-Infinity,-Infinity,-Infinity);for(const m of items){const mesh=m.mesh;if(!mesh)continue;const p:number[]=[];mesh.getPositions(p);const matrix=new pc.Mat4().mul2(tr,m.node.getWorldTransform());for(let j=0;j<p.length;j+=3){const v=matrix.transformPoint(new pc.Vec3(p[j],p[j+1],p[j+2]));lo.x=Math.min(lo.x,v.x);lo.y=Math.min(lo.y,v.y);lo.z=Math.min(lo.z,v.z);hi.x=Math.max(hi.x,v.x);hi.y=Math.max(hi.y,v.y);hi.z=Math.max(hi.z,v.z);}}return {center:lo.clone().add(hi).mulScalar(.5),half:hi.clone().sub(lo).mulScalar(.5)};};
- const donorInv=donorRoot.getWorldTransform().clone().invert();
+ const donorInv=donorRoot.getWorldTransform().clone().invert();const inv=car.getWorldTransform().clone().invert();
  for(let i=0;i<4;i++){const tb=localBox(tires[i],inv),rb=localBox(tg[i],inv),sb=localBox(sg[i],donorInv),side=i%2?1:-1;
  const outer=name==='RB34'?Math.max(tb.half.y,tb.half.z):Math.min(tb.half.y,tb.half.z),inner=Math.min(outer-.025,Math.max(rb.half.y,rb.half.z)*inch/18),ratio=inner/Math.max(.001,sb.half.y,sb.half.z);
  if(!Number.isFinite(ratio)||ratio<=0||inner<=0||tb.half.x<=0)throw Error('Invalid wheel geometry');
