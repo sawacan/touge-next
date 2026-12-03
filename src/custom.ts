@@ -44,27 +44,68 @@ async function wheels(app:pc.Application,vehicle:pc.Entity,car:pc.Entity,name:st
  for(const n of state.nodes){const p=n.getLocalPosition();if((p.x>0?1:0)+(p.z>0?2:0)===i)n.setLocalPosition(p.clone().add(delta));}
  }
 }
+const liveryMaterials=new WeakMap<pc.MeshInstance,pc.StandardMaterial>();
+const liveryTextures=new WeakMap<pc.Entity,pc.Texture>();
+const liveryUpdates=new WeakSet<pc.Entity>();
 export async function applyCustom(app:pc.Application,vehicle:pc.Entity,car:pc.Entity,data:Custom,name?:string){
  if(name)void wheels(app,vehicle,car,name,data).catch(e=>console.warn('Wheel customization',e));
  const token=(generations.get(vehicle)||0)+1;generations.set(vehicle,token);
- for(const child of [...car.children])if(child.name==='Custom decal layer')child.destroy();
- const all=(vehicle.findComponents('render') as pc.RenderComponent[]).flatMap(r=>r.meshInstances);const meshes=all.filter(paint);const surfaces=meshes.length?meshes:all.filter(mi=>mi.material instanceof pc.StandardMaterial&&!/glass|window|wheel|rim|tire|tyre|lamp|light|interior|brake/i.test(mi.material.name+' '+mi.node.name));
- for(const mi of meshes){if(!mi.material)continue;if(!originals.has(mi))originals.set(mi,mi.material);const src=originals.get(mi)! as pc.StandardMaterial;if(!data.color){mi.material=src;continue;}const m=src.clone();m.diffuse=new pc.Color().fromString(data.color);m.diffuseMap=null;m.diffuseVertexColor=false;m.update();mi.material=m;}
- if(!data.stickers.length||!surfaces.length)return;
- const inv=car.getWorldTransform().clone().invert();
- let min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
- const geometry:{p:number[],idx:number[]}[]=[];
- for(const mi of surfaces){const p:number[]=[],idx:number[]=[];const mesh=mi.mesh;if(!mesh)continue;mesh.getPositions(p);mesh.getIndices(idx);if(!idx.length)for(let j=0;j<p.length/3;j++)idx.push(j);const tr=new pc.Mat4().mul2(inv,mi.node.getWorldTransform());for(let j=0;j<p.length;j+=3){const v=tr.transformPoint(new pc.Vec3(p[j],p[j+1],p[j+2]));p[j]=v.x;p[j+1]=v.y;p[j+2]=v.z;for(let k=0;k<3;k++){min[k]=Math.min(min[k],p[j+k]);max[k]=Math.max(max[k],p[j+k]);}}geometry.push({p,idx});}
- for(const [layer,s] of data.stickers.entries()){let img:HTMLImageElement;try{img=await image(s.image);}catch(e){console.warn(e);continue;}if(generations.get(vehicle)!==token||!vehicle.parent)return;
- const axis=s.side==='left'||s.side==='right'?0:s.side==='rear'||s.side==='front'?2:1;const sign=s.side==='right'||s.side==='front'?-1:1;const uAxis=axis===0?2:0,vAxis=axis===1?2:1;const pos:number[]=[],uv:number[]=[],norm:number[]=[];const a=s.angle*Math.PI/180,cs=Math.cos(a),sn=Math.sin(a);
- for(const {p,idx} of geometry)for(let j=0;j+2<idx.length;j+=3){const vs=idx.slice(j,j+3).map(k=>new pc.Vec3(p[k*3],p[k*3+1],p[k*3+2]));const n=new pc.Vec3().cross(vs[1].clone().sub(vs[0]),vs[2].clone().sub(vs[0])).normalize();const nv=[n.x,n.y,n.z];if(nv[axis]*sign<.35)continue;const midpoint=vs.reduce((sum,v)=>sum+[v.x,v.y,v.z][axis],0)/3;if(axis!==1&&(midpoint-(min[axis]+max[axis])/2)*sign<0)continue;const coords=vs.map(v=>{const q=[v.x,v.y,v.z];const x=(q[uAxis]-min[uAxis])/Math.max(.001,max[uAxis]-min[uAxis])*2-1;const y=(q[vAxis]-min[vAxis])/Math.max(.001,max[vAxis]-min[vAxis])*2-1;const dx=(x-s.x)*(s.side==='left'||s.side==='front'?-1:1),dy=y-s.y;return [.5+(dx*cs+dy*sn)/s.w,.5+(-dx*sn+dy*cs)/s.h];});if([0,1].some(k=>coords.every(v=>v[k]<0)||coords.every(v=>v[k]>1)))continue;for(let k=0;k<3;k++){const v=vs[k].clone();const offset=sign*(.002+layer*.0005);if(axis===0)v.x+=offset;else if(axis===1)v.y+=offset;else v.z+=offset;pos.push(v.x,v.y,v.z);norm.push(n.x,n.y,n.z);uv.push(...coords[k]);}}
- if(!pos.length)continue;
- const canvas=document.createElement('canvas');canvas.width=2048;canvas.height=1024;const ctx=canvas.getContext('2d')!;ctx.drawImage(img,3,3,2042,1018);
- const tex=new pc.Texture(app.graphicsDevice,{width:2048,height:1024,format:pc.PIXELFORMAT_RGBA8,mipmaps:true,addressU:pc.ADDRESS_CLAMP_TO_EDGE,addressV:pc.ADDRESS_CLAMP_TO_EDGE});tex.setSource(canvas);
- const m=new pc.StandardMaterial();m.diffuseMap=tex;m.opacityMap=tex;m.useLighting=false;m.specular.set(0,0,0);m.opacityMapChannel='a';m.blendType=pc.BLEND_NONE;m.depthWrite=true;m.depthBias=0;m.slopeDepthBias=0;m.cull=pc.CULLFACE_BACK;m.alphaTest=.45;m.gloss=.65;m.update();
- const mesh=new pc.Mesh(app.graphicsDevice);mesh.setPositions(pos);mesh.setNormals(norm);mesh.setUvs(0,uv);mesh.update(pc.PRIMITIVE_TRIANGLES);
- const e=new pc.Entity('Custom decal layer');const instance=new pc.MeshInstance(mesh,m,e);instance.drawOrder=layer+10;e.addComponent('render',{meshInstances:[instance],castShadows:false});car.addChild(e);e.once('destroy',()=>{mesh.destroy();m.destroy();tex.destroy();});
+ const meshes=(vehicle.findComponents('render') as pc.RenderComponent[]).flatMap(r=>r.meshInstances).filter(paint);
+ for(const mi of meshes){if(!originals.has(mi))originals.set(mi,mi.material);}
+ const bounds=decalBounds(vehicle,car),center=bounds.center,half=bounds.half;
+ const canvas=document.createElement('canvas');canvas.width=2048;canvas.height=2048;const ctx=canvas.getContext('2d')!;
+ const sides=['left','right','hood','rear','front'];
+ for(const st of data.stickers){const side=sides.indexOf(st.side);if(side<0)continue;let img:HTMLImageElement;try{img=await image(st.image);}catch{continue;}if(generations.get(vehicle)!==token||!vehicle.parent)return;
+ const x=(side%2)*1024,y=Math.floor(side/2)*Math.floor(2048/3),h=Math.floor(2048/3),flip=st.side==='left'||st.side==='front'?-1:1;
+ ctx.save();ctx.beginPath();ctx.rect(x,y,1024,h);ctx.clip();ctx.translate(x+(st.x+1)*512,y+(1-st.y)*h/2);ctx.scale(flip*512,-h/2);ctx.rotate(st.angle*Math.PI/180);ctx.scale(1,-1);ctx.drawImage(img,-st.w/2,-st.h/2,st.w,st.h);ctx.restore();
  }
+ if(generations.get(vehicle)!==token||!vehicle.parent)return;
+ const tex=data.stickers.length?new pc.Texture(app.graphicsDevice,{width:2048,height:2048,format:pc.PIXELFORMAT_RGBA8,mipmaps:false,addressU:pc.ADDRESS_CLAMP_TO_EDGE,addressV:pc.ADDRESS_CLAMP_TO_EDGE}):undefined;if(tex)tex.setSource(canvas);
+ const inv=car.getWorldTransform().clone().invert();
+ if(!liveryUpdates.has(vehicle)){liveryUpdates.add(vehicle);const update=()=>{const matrix=car.getWorldTransform().clone().invert();for(const r of vehicle.findComponents('render') as pc.RenderComponent[])for(const mi of r.meshInstances)liveryMaterials.get(mi)?.setParameter('liveryInverse',matrix.data);};app.on('prerender',update);vehicle.once('destroy',()=>{app.off('prerender',update);liveryTextures.get(vehicle)?.destroy();});}
+ // World-to-car transform is refreshed per render, so rotating the garage car preserves projection.
+ for(const mi of meshes){const src=originals.get(mi)! as pc.StandardMaterial;const old=liveryMaterials.get(mi);mi.material=src;if(old)old.destroy();liveryMaterials.delete(mi);if(!tex&&!data.color)continue;
+ const m=src.clone();if(data.color){m.diffuse=new pc.Color().fromString(data.color);m.diffuseMap=null;m.diffuseVertexColor=false;}
+ if(tex){m.setParameter('liveryAtlas',tex);m.setParameter('liveryInverse',inv.data);m.setParameter('liveryCenter',new Float32Array([center.x,center.y,center.z]));m.setParameter('liveryHalf',new Float32Array([Math.max(.001,half.x),Math.max(.001,half.y),Math.max(.001,half.z)]));
+ m.getShaderChunks().set('diffusePS',`
+ uniform vec3 material_diffuse;
+ uniform sampler2D liveryAtlas;
+ uniform mat4 liveryInverse;
+ uniform vec3 liveryCenter;
+ uniform vec3 liveryHalf;
+ #ifdef STD_DIFFUSEDETAIL_TEXTURE
+ #include "detailModesPS"
+ #endif
+ void getAlbedo(){
+ dAlbedo=material_diffuse.rgb;
+ #ifdef STD_DIFFUSE_TEXTURE
+ vec3 albedoTexture={STD_DIFFUSE_TEXTURE_DECODE}(texture2DBias({STD_DIFFUSE_TEXTURE_NAME},{STD_DIFFUSE_TEXTURE_UV},{STD_TEXTURE_BIAS})).{STD_DIFFUSE_TEXTURE_CHANNEL};
+ #ifdef STD_DIFFUSEDETAIL_TEXTURE
+ vec3 albedoDetail={STD_DIFFUSEDETAIL_TEXTURE_DECODE}(texture2DBias({STD_DIFFUSEDETAIL_TEXTURE_NAME},{STD_DIFFUSEDETAIL_TEXTURE_UV},{STD_TEXTURE_BIAS})).{STD_DIFFUSEDETAIL_TEXTURE_CHANNEL};
+ albedoTexture=detailMode_{STD_DIFFUSEDETAIL_DETAILMODE}(albedoTexture,albedoDetail);
+ #endif
+ dAlbedo*=albedoTexture;
+ #endif
+ #ifdef STD_DIFFUSE_VERTEX
+ dAlbedo*=saturate(vVertexColor.{STD_DIFFUSE_VERTEX_CHANNEL});
+ #endif
+ vec3 p=((liveryInverse*vec4(vPositionW,1.0)).xyz-liveryCenter)/liveryHalf;
+ vec3 n=normalize(mat3(liveryInverse)*dNormalW);
+ for(int i=0;i<5;i++){
+ vec2 q;float facing;
+ if(i==0){q=p.zy;facing=n.x;}else if(i==1){q=p.zy;facing=-n.x;}else if(i==2){q=p.xz;facing=n.y;}else if(i==3){q=p.xy;facing=n.z;}else{q=p.xy;facing=-n.z;}
+ vec2 uv=q*.5+.5;
+ if(uv.x>=0.0&&uv.x<=1.0&&uv.y>=0.0&&uv.y<=1.0&&facing>0.05){
+ vec2 cell=vec2(float(i-2*(i/2)),float(i/2));
+ vec2 atlas=(cell+vec2(uv.x,1.0-uv.y))*vec2(.5,682.0/2048.0);
+ vec4 ink=texture2D(liveryAtlas,atlas);
+ dAlbedo=mix(dAlbedo,pow(max(ink.rgb,vec3(0.0)),vec3(2.2)),ink.a*smoothstep(.05,.35,facing));
+ }
+ }
+ }`);}
+ m.update();mi.material=m;liveryMaterials.set(mi,m);
+ }
+ const previous=liveryTextures.get(vehicle);if(previous)previous.destroy();if(tex)liveryTextures.set(vehicle,tex);else liveryTextures.delete(vehicle);
 }
 export function editor(root:HTMLElement,name:string,preview:(d:Custom)=>void,view:(side:string)=>void,close:()=>void,project:(s:Sticker)=>{x:number,y:number,w:number,h:number}){
  const original=readCustom(name),d:Custom=JSON.parse(JSON.stringify(original));for(const st of d.stickers){if(Math.abs(st.x)>=1.5||Math.abs(st.y)>=1.5){st.x=0;st.y=-.2;}}const panel=document.createElement('div');panel.className='custom-editor';root.append(panel);let index=-1,tab='CUSTOM';let activeSide='left';const overlay=document.createElement('div');overlay.className='livery-overlay';root.append(overlay);let frame=0;const sync=()=>{const st=d.stickers[index];if(st&&tab==='LIVERY EDITOR'){const p=project(st);overlay.style.display='block';overlay.style.left=p.x+'px';overlay.style.top=p.y+'px';overlay.style.width=p.w+'px';overlay.style.height=p.h+'px';overlay.style.transform='translate(-50%,-50%) rotate('+(-st.angle)+'deg)';}else overlay.style.display='none';frame=requestAnimationFrame(sync);};sync();const cleanup=()=>{cancelAnimationFrame(frame);overlay.remove();};const coordinate=document.createElement('span');const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));for(const [kind,label] of [['move',''],['scale','↘'],['width','↔'],['height','↕'],['rotate','⟳']]){const handle=document.createElement('div');handle.className='livery-handle '+kind;handle.textContent=label;overlay.append(handle);handle.onpointerdown=e=>{e.preventDefault();e.stopPropagation();const st=d.stickers[index];if(!st)return;handle.setPointerCapture(e.pointerId);const p=project(st),start={...st},sx=e.clientX,sy=e.clientY;handle.onpointermove=ev=>{if(!handle.hasPointerCapture(ev.pointerId))return;const dx=ev.clientX-sx,dy=ev.clientY-sy,sign=st.side==='left'||st.side==='front'?-1:1;if(kind==='move'){st.x=clamp(start.x+dx*start.w/Math.max(1,p.w)*sign,-1.5,1.5);st.y=clamp(start.y-dy*start.h/Math.max(1,p.h),-1.5,1.5);}else if(kind==='rotate'){st.angle=start.angle-(Math.atan2(ev.clientY-p.y,ev.clientX-p.x)-Math.atan2(sy-p.y,sx-p.x))*180/Math.PI;}else{const a=-start.angle*Math.PI/180,ux=dx*Math.cos(a)+dy*Math.sin(a),uy=-dx*Math.sin(a)+dy*Math.cos(a);if(kind==='scale'){const ratio=clamp(Math.hypot(ev.clientX-p.x,ev.clientY-p.y)/Math.max(1,Math.hypot(sx-p.x,sy-p.y)),.1,8);st.w=clamp(start.w*ratio,.05,4);st.h=clamp(start.h*ratio,.05,4);}if(kind==='width')st.w=clamp(start.w+2*ux*start.w/Math.max(1,p.w),.05,4);if(kind==='height')st.h=clamp(start.h+2*uy*start.h/Math.max(1,p.h),.05,4);}coordinate.textContent='X '+st.x.toFixed(2)+' / Y '+st.y.toFixed(2);refresh();};handle.onpointerup=()=>{handle.onpointermove=null;};};}let timer:number|undefined;
