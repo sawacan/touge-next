@@ -9,7 +9,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.54';
+const VERSION='0.0.55';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -179,7 +179,7 @@ async function start(){
         preview.setPosition(0,80,0);
         const tex=new pc.Texture(app.graphicsDevice,{width:640,height:360,format:pc.PIXELFORMAT_RGBA8,mipmaps:false});
         const target=new pc.RenderTarget({colorBuffer:tex,depth:true});
-        const cam=new pc.Entity('Thumbnail camera');cam.addComponent('camera',{renderTarget:target,clearColor:new pc.Color(.055,.075,.105),fov:38,nearClip:.1,farClip:20,priority:-10});app.root.addChild(cam);cam.setPosition(3.8,81.65,-3.8);cam.lookAt(0,80.65,0);
+        const cam=new pc.Entity('Thumbnail camera');cam.addComponent('camera',{renderTarget:target,clearColor:new pc.Color(.055,.075,.105),fov:38,nearClip:.1,farClip:20,priority:-10});app.root.addChild(cam);cam.setPosition(-5.1,80.85,-2.65);cam.lookAt(0,80.65,0);
         try{await new Promise<void>(resolve=>app.once('postrender',()=>resolve()));
           const device=app.graphicsDevice as pc.WebglGraphicsDevice;const pixels=new Uint8Array(640*360*4);device.setRenderTarget(target);device.updateBegin();device.readPixels(0,0,640,360,pixels);device.updateEnd();device.setRenderTarget(null);
           const c=document.createElement('canvas');c.width=640;c.height=360;const ctx=c.getContext('2d')!;const data=ctx.createImageData(640,360);for(let y=0;y<360;y++)data.data.set(pixels.subarray((359-y)*2560,(360-y)*2560),y*2560);ctx.putImageData(data,0,0);img.src=c.toDataURL('image/png');
