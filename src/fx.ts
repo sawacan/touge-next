@@ -11,7 +11,7 @@ export function cinematic(app:pc.Application,camera:pc.Entity,race:boolean){
  frame.bloom.intensity=animeMode()?.022:.035;
  frame.ssao.type=animeMode()?pc.SSAOTYPE_NONE:pc.SSAOTYPE_COMBINE;
  if(animeMode()){frame.rendering.samples=4;frame.grading.enabled=true;frame.grading.saturation=1.22;frame.grading.contrast=1.18;}
- if(filmMode()){frame.grading.enabled=true;frame.grading.saturation=.86;frame.grading.contrast=1.24;frame.bloom.intensity=.045;}
+ if(filmMode()){frame.grading.enabled=false;frame.bloom.intensity=.028;}
  frame.update();
  }catch(e){console.warn('Cinematic fallback',e);}
 }
