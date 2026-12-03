@@ -24,7 +24,8 @@ export function fitCar(e:pc.Entity,parent:pc.Entity,name:string,race=false){
  const label=src.name+' '+mi.node.name;
  const lamp=/head.?light|tail.?light|lamp|indicator|brake.?light|reverse.?light|turn.?signal|emiss|light.?mask|light.?glass|light.?l|light.?r|lights/i.test(label);
  const paint=/car.?paint|body.?paint|paint|car.?body/i.test(label)&&!/glass|light|lamp|interior|wheel|rim|tire/i.test(label);
- if(paint){mi.material=silver;continue;}
+ const local=parent.getWorldTransform().clone().invert().transformPoint(mi.aabb.center);const rear=(race?-local.z:local.z)>s.length*.30; if(paint&&!lamp){mi.material=silver;continue;}
+ if(lamp&&rear){const mat=src.clone();mat.emissive=new pc.Color(0,0,0);mat.emissiveIntensity=0;mat.emissiveMap=null;mat.update();mi.material=mat;continue;}
  if(lamp){const mat=src.clone();mat.emissive=new pc.Color(0,0,0);mat.emissiveIntensity=0;mat.emissiveMap=null;mat.diffuseMap=null;mat.diffuseVertexColor=false;mat.diffuse=new pc.Color(.24,.24,.24);mat.update();mi.material=mat;}
  else if(src.emissiveMap||src.emissiveIntensity>0){const mat=src.clone();mat.emissive=new pc.Color(0,0,0);mat.emissiveMap=null;mat.emissiveIntensity=0;mat.update();mi.material=mat;}
  console.info('SR15 material',label,paint,lamp);
