@@ -9,7 +9,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.55';
+const VERSION='0.0.56';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -163,7 +163,7 @@ async function start(){
   function closeGarage(){garageOpen=false;menu.style.display='none';}
   gc.onclick=closeGarage;
   garage.onclick=()=>{if(garageOpen){closeGarage();return;}if(modeOpen)closeMode();garageOpen=true;menu.style.display='grid';choose(selected);void thumbnails();};
-  for(const name of Object.keys(cars)){const button=document.createElement('button');button.className='car-card';button.dataset.name=name;const img=document.createElement('img');img.alt=name;img.dataset.car=name;const label=document.createElement('strong');label.textContent=name;button.append(img,label);cards.append(button);button.onclick=()=>choose(name);}
+  for(const name of Object.keys(cars)){const button=document.createElement('button');button.className='car-card';button.dataset.name=name;const img=document.createElement('img');img.alt=name;img.dataset.car=name;const label=document.createElement('strong');label.textContent=name;button.append(label,img);cards.append(button);button.onclick=()=>choose(name);}
   confirm.onclick=async()=>{const name=pending;if(name===selected)return;confirm.disabled=true;gc.disabled=true;garage.disabled=true;ride.disabled=true;try{const asset=name==='RB33'?carAsset:await load(cars[name].url);const next=(asset.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity();const previous=vehicle.parent;vehicle.destroy();if(previous&&previous!==car)previous.destroy();vehicle=next;fitCar(vehicle,car,name);selected=name;
   if(name==='SR14'){const silver=mat([.82,.85,.9],.65,.88);for(const r of vehicle.findComponents('render') as pc.RenderComponent[]){r.receiveShadows=false;for(const mi of r.meshInstances){if(/M_CarPaint(?:Normal)?_Max/.test(mi.node.name))mi.material=silver;}}}
   status.textContent=name+' / 白崎いろは';if(seated)pose();else stand();closeGarage();}catch(e){fail(e);}finally{garage.disabled=false;ride.disabled=false;gc.disabled=false;choose(selected);}};
@@ -179,11 +179,11 @@ async function start(){
         preview.setPosition(0,80,0);
         const tex=new pc.Texture(app.graphicsDevice,{width:640,height:360,format:pc.PIXELFORMAT_RGBA8,mipmaps:false});
         const target=new pc.RenderTarget({colorBuffer:tex,depth:true});
-        const cam=new pc.Entity('Thumbnail camera');cam.addComponent('camera',{renderTarget:target,clearColor:new pc.Color(.055,.075,.105),fov:38,nearClip:.1,farClip:20,priority:-10});app.root.addChild(cam);cam.setPosition(-5.1,80.85,-2.65);cam.lookAt(0,80.65,0);
-        try{await new Promise<void>(resolve=>app.once('postrender',()=>resolve()));
+        const cam=new pc.Entity('Thumbnail camera');cam.addComponent('camera',{renderTarget:target,clearColor:new pc.Color(.055,.075,.105),fov:35,nearClip:.1,farClip:20,priority:-10});app.root.addChild(cam);cam.setPosition(-3.65,80.38,-4.0);cam.lookAt(0,80.72,0);
+        const studio=new pc.Entity('Thumbnail studio light');studio.addComponent('light',{type:'omni',color:new pc.Color(.92,.95,1),intensity:3.5,range:12,castShadows:false});app.root.addChild(studio);studio.setPosition(-3,83,-4);const rim=new pc.Entity('Thumbnail fill');rim.addComponent('light',{type:'omni',color:new pc.Color(1,.91,.8),intensity:2,range:10,castShadows:false});app.root.addChild(rim);rim.setPosition(3,82,2);try{await new Promise<void>(resolve=>app.once('postrender',()=>resolve()));
           const device=app.graphicsDevice as pc.WebglGraphicsDevice;const pixels=new Uint8Array(640*360*4);device.setRenderTarget(target);device.updateBegin();device.readPixels(0,0,640,360,pixels);device.updateEnd();device.setRenderTarget(null);
           const c=document.createElement('canvas');c.width=640;c.height=360;const ctx=c.getContext('2d')!;const data=ctx.createImageData(640,360);for(let y=0;y<360;y++)data.data.set(pixels.subarray((359-y)*2560,(360-y)*2560),y*2560);ctx.putImageData(data,0,0);img.src=c.toDataURL('image/png');
-        }finally{cam.destroy();preview.destroy();target.destroy();tex.destroy();}
+        }finally{studio.destroy();rim.destroy();cam.destroy();preview.destroy();target.destroy();tex.destroy();}
       }catch(e){console.warn('Thumbnail failed',name,e);}
     }
   }finally{thumbBusy=false;}}
