@@ -9,7 +9,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.66';
+const VERSION='0.0.67';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -191,9 +191,28 @@ async function start(){
       }catch(e){console.warn('Thumbnail failed',name,e);}
     }
   }finally{thumbBusy=false;}}
+  const profileKey='next-profile-v1';
+  type Profile={name:string,id:string,rp:number,money:number,wins:number,losses:number};
+  const initialProfile:Profile={name:'PLAYER 01',id:crypto.randomUUID(),rp:2500,money:0,wins:0,losses:0};
+  let profile=initialProfile;try{const raw=localStorage.getItem(profileKey);if(raw)profile={...initialProfile,...JSON.parse(raw)};}catch(e){console.warn('Profile load',e);}
+  function saveProfile(){localStorage.setItem(profileKey,JSON.stringify(profile));}
+  saveProfile();
+  const ranks=['E','D','C','B','A','S'],rankColors=['#9299a3','#66aa89','#579fdf','#a381df','#dc6666','#e5b747'];
+  const rankIndex=()=>Math.max(0,Math.min(5,Math.floor(profile.rp/500)));
+  const profileButton=document.createElement('button');profileButton.className='profile-hud';root.append(profileButton);
+  const profilePanel=document.createElement('section');profilePanel.className='profile-page';profilePanel.style.display='none';root.append(profilePanel);
+  function renderProfile(){
+    const i=rankIndex(),rank=ranks[i],color=rankColors[i],total=profile.wins+profile.losses;
+    profileButton.replaceChildren();const name=document.createElement('strong');name.textContent=profile.name;const meta=document.createElement('small');meta.textContent='RANK '+rank+'  /  '+profile.rp.toLocaleString()+' RP  /  '+profile.money.toLocaleString()+' C';meta.style.color=color;profileButton.append(name,meta);
+    profilePanel.innerHTML='<div class="profile-heading"><strong>PLAYER PROFILE</strong><button class="profile-close">戻る ×</button></div><div class="profile-identity"><div><small>PLAYER NAME</small><div class="profile-name"></div><button class="profile-edit">名前変更</button></div><div class="profile-rank" style="color:'+color+'"><small>ONLINE RANK</small><b>'+rank+'</b></div></div><div class="profile-track">'+ranks.map((r,j)=>'<div class="profile-step '+(j===i?'current':'')+'" style="--rank-color:'+rankColors[j]+'"><span class="profile-pointer">'+(j===i?'▼':'')+'</span><b>'+r+'</b><i></i></div>').join('')+'</div><div class="profile-values"><div><small>RANK POINT</small><b style="color:'+color+'">'+profile.rp.toLocaleString()+' RP</b></div><div><small>所持金</small><b>'+profile.money.toLocaleString()+' C</b></div></div><div class="profile-record"><small>ONLINE BATTLE RECORD</small><div>'+[['対戦数',total],['勝利',profile.wins],['敗北',profile.losses],['勝率',total?(profile.wins/total*100).toFixed(1)+'%':'0%']].map(([label,value])=>'<div><small>'+label+'</small><b>'+value+'</b></div>').join('')+'</div></div>';
+    profilePanel.querySelector('.profile-name')!.textContent=profile.name;
+    (profilePanel.querySelector('.profile-close') as HTMLButtonElement).onclick=()=>{profilePanel.style.display='none';};
+    (profilePanel.querySelector('.profile-edit') as HTMLButtonElement).onclick=()=>{const next=prompt('プレイヤー名（16文字まで）',profile.name);if(next?.trim()){profile.name=next.trim().slice(0,16);saveProfile();renderProfile();}};
+  }
+  renderProfile();profileButton.onclick=()=>{renderProfile();profilePanel.style.display='flex';};
   const ta=document.createElement('button');ta.textContent='PLAY / モード選択';document.querySelector('nav')!.append(ta);
   const mode=document.createElement('div');mode.className='mode-panel';mode.style.display='none';root.append(mode);
-  let modeOpen=false;let savedCamera=[145,5,5.8];let cameraMotion=0;let branchPath:string[]=[];const modeDisplays=new Map<HTMLElement,string>();function modeHome(show:boolean){for(const el of [document.querySelector('nav') as HTMLElement,garage,status as HTMLElement]){if(!el)continue;if(show){el.style.display=modeDisplays.get(el)??'';}else{modeDisplays.set(el,el.style.display);el.style.display='none';}}}
+  let modeOpen=false;let savedCamera=[145,5,5.8];let cameraMotion=0;let branchPath:string[]=[];const modeDisplays=new Map<HTMLElement,string>();function modeHome(show:boolean){for(const el of [document.querySelector('nav') as HTMLElement,garage,status as HTMLElement,profileButton]){if(!el)continue;if(show){el.style.display=modeDisplays.get(el)??'';}else{modeDisplays.set(el,el.style.display);el.style.display='none';}}}
   function closeMode(){if(!modeOpen)return;modeOpen=false;mode.style.display='none';modeHome(true);[yaw,pitch,dist]=savedCamera;moveModeCamera();}
   function screen(title:string,items:[string,()=>void][],back:()=>void){mode.replaceChildren();const trail=document.createElement('div');trail.className='mode-trail';trail.textContent=['PLAY',...branchPath].join('  /  ');mode.append(trail);const h=document.createElement('h2');h.textContent=title;mode.append(h);const tree=document.createElement('div');tree.className='mode-tree';mode.append(tree);for(const [label,action] of items){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{branchPath.push(label);action();};tree.append(b);}const b=document.createElement('button');b.textContent='戻る';b.onclick=()=>{branchPath.pop();back();};b.className='mode-back';mode.append(b);}
   const unavailable=()=>screen('準備中',[['現在は未実装です',()=>{}]],showModes);
