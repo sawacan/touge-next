@@ -25,7 +25,7 @@ async function wheels(app:pc.Application,vehicle:pc.Entity,car:pc.Entity,name:st
  const group=(items:pc.MeshInstance[],tr:pc.Mat4)=>{const g:pc.MeshInstance[][]=[[],[],[],[]];for(const m of items){const p=tr.transformPoint(m.aabb.center);if(Math.abs(p.x)<.3||Math.abs(p.z)<.5||p.y>1)continue;g[(p.x>0?1:0)+(p.z>0?2:0)].push(m);}return g;};
  const tg=group(all.filter(m=>rim(m,name)),inv);
  if(tg.some(g=>!g.length))return;
- const tires=group(all.filter(m=>/tire|tyre/i.test(m.node.name+' '+m.material.name)),inv);
+ const tires=group(all.filter(m=>/tire|tyre/i.test(m.node.name+' '+(m.material?.name||''))),inv);
  const box=(items:pc.MeshInstance[])=>{const b=items[0].aabb.clone();for(const m of items.slice(1))b.add(m.aabb);return b;};
  if(choice!=='stock'&&choice!==name&&cars[choice]){
  let pending=wheelAssets.get(choice);if(!pending){pending=new Promise<pc.Asset>((resolve,reject)=>app.assets.loadFromUrl(cars[choice].url,'container',(e,a)=>e||!a?reject(e):resolve(a)));wheelAssets.set(choice,pending);}
@@ -34,7 +34,7 @@ async function wheels(app:pc.Application,vehicle:pc.Entity,car:pc.Entity,name:st
  const sg=group((donorRoot.findComponents('render') as pc.RenderComponent[]).flatMap(r=>r.meshInstances).filter(m=>rim(m,choice)),donorRoot.getWorldTransform().clone().invert());
  if(sg.some(g=>!g.length)){donorRoot.enabled=false;return;}
  try{for(let i=0;i<4;i++){const tb=box(tg[i]),sb=box(sg[i]);const ratio=Math.min(tb.halfExtents.y/Math.max(.001,sb.halfExtents.y),tb.halfExtents.z/Math.max(.001,sb.halfExtents.z),tb.halfExtents.x/Math.max(.001,sb.halfExtents.x));if(!Number.isFinite(ratio)||ratio<=0)throw Error('Invalid rim size');
- for(const m of sg[i]){const node=new pc.Entity('Replacement rim');car.addChild(node);state.nodes.push(node);const world=m.node.getWorldTransform();const pos=world.getTranslation().sub(sb.center).mulScalar(ratio).add(tb.center);node.setLocalPosition(inv.transformPoint(pos));node.setRotation(m.node.getRotation());const ws=world.getScale().mulScalar(ratio),ps=car.getWorldTransform().getScale();node.setLocalScale(ws.x/ps.x,ws.y/ps.y,ws.z/ps.z);node.addComponent('render',{meshInstances:[new pc.MeshInstance(m.mesh,m.material,node)]});}}
+ for(const m of sg[i]){if(!m.mesh||!m.material)throw Error('Missing rim mesh or material');const node=new pc.Entity('Replacement rim');car.addChild(node);state.nodes.push(node);const world=m.node.getWorldTransform();const pos=world.getTranslation().sub(sb.center).mulScalar(ratio).add(tb.center);node.setLocalPosition(inv.transformPoint(pos));node.setRotation(m.node.getRotation());const ws=world.getScale().mulScalar(ratio),ps=car.getWorldTransform().getScale();node.setLocalScale(ws.x/ps.x,ws.y/ps.y,ws.z/ps.z);node.addComponent('render',{meshInstances:[new pc.MeshInstance(m.mesh,m.material,node)]});}}
  for(const g of tg)for(const m of g){m.visible=false;state.hidden.push(m);}
  }catch(e){for(const n of state.nodes)n.destroy();state.nodes=[];console.warn(e);return;}finally{donorRoot.enabled=false;}
  }
@@ -51,7 +51,7 @@ export async function applyCustom(app:pc.Application,vehicle:pc.Entity,car:pc.En
  if(name)void wheels(app,vehicle,car,name,data).catch(e=>console.warn('Wheel customization',e));
  const token=(generations.get(vehicle)||0)+1;generations.set(vehicle,token);
  const meshes=(vehicle.findComponents('render') as pc.RenderComponent[]).flatMap(r=>r.meshInstances).filter(paint);
- for(const mi of meshes){if(!originals.has(mi))originals.set(mi,mi.material);}
+ for(const mi of meshes){if(mi.material&&!originals.has(mi))originals.set(mi,mi.material);}
  const bounds=decalBounds(vehicle,car),center=bounds.center,half=bounds.half;
  const canvas=document.createElement('canvas');canvas.width=2048;canvas.height=2048;const ctx=canvas.getContext('2d')!;
  const sides=['left','right','hood','rear','front'];
