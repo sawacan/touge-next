@@ -11,7 +11,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.1.35';
+const VERSION='0.1.36';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -258,12 +258,16 @@ async function start(){
   (document.querySelector('#left') as HTMLElement).style.display='none';(document.querySelector('#right') as HTMLElement).style.display='none';
   garage.style.cssText='';homeNav.append(garage);
   function shopDialog(title:string,message:string,action?:()=>void){const layer=document.createElement('div');layer.className='shop-dialog-layer';const dialog=document.createElement('section');dialog.className='shop-dialog';dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');const h=document.createElement('strong');h.textContent=title;const body=document.createElement('p');body.textContent=message;const buttons=document.createElement('div');const close=document.createElement('button');close.textContent=action?'BACK':'OK';close.onclick=()=>layer.remove();buttons.append(close);if(action){const buy=document.createElement('button');buy.textContent='BUY';buy.className='primary';buy.onclick=()=>{layer.remove();action();};buttons.append(buy);}dialog.append(h,body,buttons);layer.append(dialog);root.append(layer);}
-  function openShopMenu(){if(root.querySelector('.shop-directory'))return;
-    const panel=document.createElement('section');panel.className='shop-directory showroom-ui';root.append(panel);root.classList.add('showroom-open');
-    panel.style.setProperty('background','linear-gradient(125deg,#101722f5,#263344ee)','important');
-    const head=document.createElement('div');head.className='showroom-head';const title=document.createElement('strong');title.textContent='SHOP / '+profile.money.toLocaleString()+' C';const back=document.createElement('button');back.textContent='BACK';const close=()=>{panel.remove();root.classList.remove('showroom-open');};back.onclick=close;head.append(title,back);panel.append(head);
-    const grid=document.createElement('div');grid.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;flex:1;align-content:center;max-width:850px;width:100%;margin:auto';
-    for(const [name,desc] of [['CAR SHOP','車両購入'],['CUSTOM SHOP','外装・ホイール'],['AVATAR SHOP','キャラクター・衣装'],['STYLE SHOP','オーラ・演出']]){const b=document.createElement('button');b.style.cssText='min-height:64px;text-align:left;display:flex;flex-direction:column;gap:5px;padding:12px;border-left:3px solid #ef7848';const h=document.createElement('strong');h.textContent=name;const sub=document.createElement('small');sub.textContent=desc+(name==='CAR SHOP'?'':' / COMING SOON');b.append(h,sub);b.disabled=name!=='CAR SHOP';b.onclick=()=>{close();void openCarShop();};grid.append(b);}panel.append(grid);
+  function openShopMenu(){
+    const existing=root.querySelector('.shop-directory');if(existing){existing.remove();return;}
+    const anchor=Array.from(homeNav.querySelectorAll('button')).find(b=>b.textContent?.trim()==='SHOP');if(!anchor)return;
+    const panel=document.createElement('section');panel.className='shop-directory';panel.style.cssText='position:fixed;z-index:21;display:flex;flex-direction:column;gap:5px;';root.append(panel);
+    const position=()=>{const r=anchor.getBoundingClientRect();const width=Math.min(Math.max(r.width,125),Math.max(100,innerWidth-r.right-14));panel.style.width=width+'px';panel.style.left=Math.min(r.right+8,innerWidth-width-6)+'px';panel.style.top=Math.max(4,Math.min(r.top,innerHeight-panel.offsetHeight-6))+'px';};
+    for(const name of ['CAR SHOP','CUSTOM SHOP','AVATAR SHOP','STYLE SHOP']){const b=document.createElement('button');b.className=anchor.className;b.style.cssText='width:100%;height:'+anchor.getBoundingClientRect().height+'px;display:flex;align-items:center;justify-content:space-between;text-align:left;padding:2px 10px;font-size:clamp(10px,1.5vw,14px);font-weight:900;font-style:italic;letter-spacing:.07em;background:linear-gradient(110deg,#243247e8,#101721b8);border:1px solid #78889b88;border-left:3px solid #f86c3b;color:#edf2fa;';b.textContent=name;const mark=document.createElement('span');mark.textContent=name==='CAR SHOP'?'›':'SOON';mark.style.cssText='font-size:9px;color:#aebbd1;font-style:normal';b.append(mark);b.disabled=name!=='CAR SHOP';if(b.disabled)b.style.opacity='.55';b.onclick=()=>{close();void openCarShop();};panel.append(b);}
+    const outside=(e:PointerEvent)=>{if(!panel.contains(e.target as Node)&&!anchor.contains(e.target as Node))close();};
+    const close=()=>{panel.remove();document.removeEventListener('pointerdown',outside);window.removeEventListener('resize',position);};
+    position();document.addEventListener('pointerdown',outside);window.addEventListener('resize',position);
+    anchor.addEventListener('click',()=>{if(!panel.isConnected){document.removeEventListener('pointerdown',outside);window.removeEventListener('resize',position);}},{once:true});
   }
   async function openCarShop(){if(root.querySelector('.car-shop'))return;
     const panel=document.createElement('div');panel.className='car-shop showroom-ui';root.append(panel);root.classList.add('showroom-open');
