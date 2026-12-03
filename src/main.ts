@@ -9,7 +9,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.53';
+const VERSION='0.0.54';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -157,10 +157,9 @@ async function start(){
   const menu=document.createElement('div');menu.className='garage-panel garage-page';menu.style.display='none';root.appendChild(menu);
   let pending=selected,garageOpen=false;
   const gh=document.createElement('div');gh.className='garage-heading';gh.textContent='GARAGE / 車両選択';const gc=document.createElement('button');gc.textContent='戻る ×';gh.append(gc);menu.append(gh);
-  const previewImg=document.createElement('img');previewImg.className='garage-preview';previewImg.alt='車両プレビュー';menu.append(previewImg);
   const cards=document.createElement('div');cards.className='garage-cards';menu.append(cards);
   const confirm=document.createElement('button');confirm.className='garage-confirm';menu.append(confirm);
-  function choose(name:string){pending=name;for(const b of Array.from(cards.querySelectorAll<HTMLButtonElement>('button'))){b.classList.toggle('chosen',b.dataset.name===name);}const img=cards.querySelector<HTMLImageElement>('img[data-car="'+name+'"]');if(img?.getAttribute('src'))previewImg.src=img.src;else previewImg.removeAttribute('src');previewImg.alt=name;confirm.textContent=name===selected?'乗車中 / '+name:'乗り換え / '+name;confirm.disabled=name===selected;}
+  function choose(name:string){pending=name;for(const b of Array.from(cards.querySelectorAll<HTMLButtonElement>('button'))){b.classList.toggle('chosen',b.dataset.name===name);}confirm.textContent=name===selected?'乗車中 / '+name:'乗り換え / '+name;confirm.disabled=name===selected;}
   function closeGarage(){garageOpen=false;menu.style.display='none';}
   gc.onclick=closeGarage;
   garage.onclick=()=>{if(garageOpen){closeGarage();return;}if(modeOpen)closeMode();garageOpen=true;menu.style.display='grid';choose(selected);void thumbnails();};
@@ -178,12 +177,12 @@ async function start(){
         const mesh=(asset.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity();fitCar(mesh,preview,name);
         if(name==='SR14'){const silver=mat([.82,.85,.9],.65,.88);for(const r of mesh.findComponents('render') as pc.RenderComponent[])for(const mi of r.meshInstances)if(/M_CarPaint(?:Normal)?_Max/.test(mi.node.name))mi.material=silver;}
         preview.setPosition(0,80,0);
-        const tex=new pc.Texture(app.graphicsDevice,{width:320,height:180,format:pc.PIXELFORMAT_RGBA8,mipmaps:false});
+        const tex=new pc.Texture(app.graphicsDevice,{width:640,height:360,format:pc.PIXELFORMAT_RGBA8,mipmaps:false});
         const target=new pc.RenderTarget({colorBuffer:tex,depth:true});
-        const cam=new pc.Entity('Thumbnail camera');cam.addComponent('camera',{renderTarget:target,clearColor:new pc.Color(.055,.075,.105),fov:38,nearClip:.1,farClip:20,priority:-10});app.root.addChild(cam);cam.setPosition(5.8,82.5,-5.8);cam.lookAt(0,80.65,0);
+        const cam=new pc.Entity('Thumbnail camera');cam.addComponent('camera',{renderTarget:target,clearColor:new pc.Color(.055,.075,.105),fov:38,nearClip:.1,farClip:20,priority:-10});app.root.addChild(cam);cam.setPosition(3.8,81.65,-3.8);cam.lookAt(0,80.65,0);
         try{await new Promise<void>(resolve=>app.once('postrender',()=>resolve()));
-          const device=app.graphicsDevice as pc.WebglGraphicsDevice;const pixels=new Uint8Array(320*180*4);device.setRenderTarget(target);device.updateBegin();device.readPixels(0,0,320,180,pixels);device.updateEnd();device.setRenderTarget(null);
-          const c=document.createElement('canvas');c.width=320;c.height=180;const ctx=c.getContext('2d')!;const data=ctx.createImageData(320,180);for(let y=0;y<180;y++)data.data.set(pixels.subarray((179-y)*1280,(180-y)*1280),y*1280);ctx.putImageData(data,0,0);img.src=c.toDataURL('image/png');if(pending===name)previewImg.src=img.src;
+          const device=app.graphicsDevice as pc.WebglGraphicsDevice;const pixels=new Uint8Array(640*360*4);device.setRenderTarget(target);device.updateBegin();device.readPixels(0,0,640,360,pixels);device.updateEnd();device.setRenderTarget(null);
+          const c=document.createElement('canvas');c.width=640;c.height=360;const ctx=c.getContext('2d')!;const data=ctx.createImageData(640,360);for(let y=0;y<360;y++)data.data.set(pixels.subarray((359-y)*2560,(360-y)*2560),y*2560);ctx.putImageData(data,0,0);img.src=c.toDataURL('image/png');
         }finally{cam.destroy();preview.destroy();target.destroy();tex.destroy();}
       }catch(e){console.warn('Thumbnail failed',name,e);}
     }
