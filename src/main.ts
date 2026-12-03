@@ -9,7 +9,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.70';
+const VERSION='0.0.71';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -241,7 +241,17 @@ async function start(){
   (document.querySelector('#left') as HTMLElement).style.display='none';(document.querySelector('#right') as HTMLElement).style.display='none';
   garage.style.cssText='';homeNav.append(garage);
   for(const label of ['キャラ','ショップ','ガチャ','イベント']){const button=document.createElement('button');button.textContent=label;button.onclick=()=>{const panel=document.createElement('div');panel.className='ta-panel';const title=document.createElement('strong');title.textContent=label+' / 準備中';const back=document.createElement('button');back.textContent='戻る';back.onclick=()=>panel.remove();panel.append(title,back);root.append(panel);};homeNav.append(button);}
-  homeNav.append(ta);(status as HTMLElement).style.display='none';
+  homeNav.append(ta);
+  const menuIcons:Record<string,string>={
+    'ガレージ':'<path d="M3 28V9L16 3l13 6v19M6 12h20v16M8 15h16M8 18h16"/><path d="M8 25l2-5h12l2 5v5h-3v-2H11v2H8z" fill="#172333"/><path d="M11 24h10M10 26h2m8 0h2"/>',
+    'キャラ':'<circle cx="16" cy="9" r="5"/><path d="M6 29v-5c0-6 4-9 10-9s10 3 10 9v5M11 20l5 5 5-5"/>',
+    'ショップ':'<path d="M2 4h5l4 17h15l4-13H8M12 25h14"/><circle cx="13" cy="28" r="2"/><circle cx="25" cy="28" r="2"/><path d="M13 12h12m-10 4h8"/>',
+    'ガチャ':'<path d="M7 17a9 9 0 1 1 18 0v3H7zM9 20v9h14v-9M5 29h22M7 14h18"/><circle cx="12" cy="10" r="2"/><circle cx="20" cy="13" r="2"/><path d="M13 24h6m-3-2v4"/>',
+    'イベント':'<path d="M5 7h22v22H5zM5 13h22M10 3v8M22 3v8"/><path d="m16 16 2 4 5 .5-4 3 1 4-4-2-4 2 1-4-4-3 5-.5z" fill="#f86c3b" stroke="none"/>',
+    'モード選択':'<path d="M5 30V3M5 5c8-5 14 5 24 0v17c-10 5-16-5-24 0z"/><path d="M6 5l6-1v6l-6 1zm6 5 6 2v6l-6-2zm6-4 6 1v6l-6-1zm6 7 5-1v6l-5 1zM6 17l6-1v6l-6 1zm12 1 6 1v5l-6-1z" fill="currentColor" stroke="none"/>'
+  };
+  for(const button of Array.from(homeNav.querySelectorAll('button'))){const label=button.textContent||'';if(!menuIcons[label])continue;const icon=document.createElement('span');icon.className='home-menu-icon';icon.innerHTML='<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+menuIcons[label]+'</svg>';const caption=document.createElement('span');caption.textContent=label;button.replaceChildren(icon,caption);}
+(status as HTMLElement).style.display='none';
   const ui=Array.from(root.children).filter(e=>e!==canvas&&e.id!=='error') as HTMLElement[];
   const displays=new Map<HTMLElement,string>();
   hide.onclick=()=>{hidden=true;if(modeOpen)closeMode();closeGarage();for(const e of ui){displays.set(e,e.style.display);e.style.display='none';}};
