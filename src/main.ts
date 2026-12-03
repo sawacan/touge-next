@@ -1,4 +1,4 @@
-import {applyCustom,readCustom,editor,decalBounds} from './custom';
+import {applyCustom,readCustom,editor,decalBounds,aeroAsset} from './custom';
 import {characters,selectedCharacter} from './characters';
 import * as pc from 'playcanvas';
 import './style.css';
@@ -11,7 +11,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.1.21';
+const VERSION='0.1.22';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -137,7 +137,7 @@ async function start(){
   const person=new pc.Entity('Iroha');car.addChild(person);
   const status=document.querySelector('#status')!;
   const ride=document.createElement('button');ride.textContent='乗車';ride.disabled=true;document.querySelector('nav')!.appendChild(ride);
-  const load=(url:string)=>new Promise<pc.Asset>((resolve,reject)=>app.assets.loadFromUrl(url,'container',(err,asset)=>err||!asset?reject(err):resolve(asset)));
+  const load=(url:string)=>url===cars.RB34.url?aeroAsset(app,'stock').catch(()=>new Promise<pc.Asset>((resolve,reject)=>app.assets.loadFromUrl(url,'container',(err,asset)=>err||!asset?reject(err):resolve(asset)))):new Promise<pc.Asset>((resolve,reject)=>app.assets.loadFromUrl(url,'container',(err,asset)=>err||!asset?reject(err):resolve(asset)));
   function bounds(e:pc.Entity){const all=e.findComponents('render') as pc.RenderComponent[];let result:pc.BoundingBox|undefined;for(const r of all)for(const m of r.meshInstances){if(!result)result=m.aabb.clone();else result.add(m.aabb);}return result;}
   function fit(e:pc.Entity,parent:pc.Entity,length:number,vertical:boolean){parent.addChild(e);const b=bounds(e);if(!b)return;const size=vertical?b.halfExtents.y*2:Math.max(b.halfExtents.x,b.halfExtents.z)*2;const k=length/Math.max(size,.001);e.setLocalScale(k,k,k);e.setLocalPosition(-b.center.x*k,-(b.center.y-b.halfExtents.y)*k,-b.center.z*k);}
   const carAsset=await load('https://raw.githubusercontent.com/sawacan/touge-battle/main/R33_itasha_light.glb');
