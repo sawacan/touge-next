@@ -10,7 +10,7 @@ export function cinematic(app:pc.Application,camera:pc.Entity,race:boolean){
  frame.rendering.renderTargetScale=1;
  frame.bloom.intensity=animeMode()?.055:.035;
  frame.ssao.type=animeMode()?pc.SSAOTYPE_NONE:pc.SSAOTYPE_COMBINE;
- if(animeMode()){frame.rendering.samples=4;frame.grading.enabled=false;}
+ if(animeMode()){frame.rendering.samples=localStorage.getItem('next-fx')==='toon'?2:4;frame.grading.enabled=false;}
  if(filmMode()){frame.grading.enabled=false;frame.bloom.intensity=.028;}
  frame.update();
  }catch(e){console.warn('Cinematic fallback',e);}

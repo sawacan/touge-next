@@ -10,7 +10,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.85';
+const VERSION='0.0.86';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -150,12 +150,15 @@ async function start(){
   const idle=character==='reina'?clips[0]:(clips.find(x=>x.name.includes('01a235df'))??clips[2]??clips[0]);
   model.addComponent('anim',{activate:true});
   if(idle)model.anim!.assignAnimation('ArmsCrossed',idle.resource as pc.AnimTrack);
+  const idleExtras=clips.filter(c=>c!==idle&&/idle|stand|breath|look.?around|arms.?cross|hair|stretch/i.test(c.name)&&!/walk|run|sit|drive|jump|dance/i.test(c.name));
+  for(const [i,c] of idleExtras.entries())model.anim!.assignAnimation('IdleExtra'+i,c.resource as pc.AnimTrack);
+  let idleWait=15+Math.random()*25,idleRemaining=0;
   const rest=new Map<pc.GraphNode,pc.Quat>();
   function capture(n:pc.GraphNode){rest.set(n,n.getLocalRotation().clone());for(const c of n.children)capture(c);}
   capture(model);
   let seated=false;
   function pose(){seatPose(car,seatAnchor,person,model,selected,rest);}
-  function stand(){person.reparent(car);for(const [n,q] of rest)n.setLocalRotation(q);const b=bounds(vehicle);person.setLocalPosition((b?.halfExtents.x??.9)+.65,0,selected==='SR14'?.10:.15);person.setLocalEulerAngles(0,180,0);model.anim!.enabled=true;if(idle)model.anim!.baseLayer?.play('ArmsCrossed');}
+  function stand(){idleWait=15+Math.random()*25;idleRemaining=0;person.reparent(car);for(const [n,q] of rest)n.setLocalRotation(q);const b=bounds(vehicle);person.setLocalPosition((b?.halfExtents.x??.9)+.65,0,selected==='SR14'?.10:.15);person.setLocalEulerAngles(0,180,0);model.anim!.enabled=true;if(idle)model.anim!.baseLayer?.play('ArmsCrossed');}
   stand();ride.disabled=false;status.textContent=selected+' / '+characters[character].name;
   ride.addEventListener('click',()=>{seated=!seated;if(seated){model.anim!.enabled=false;pose();ride.textContent='降車';}else{stand();ride.textContent='乗車';}});
   const garage=document.createElement('button');garage.textContent='ガレージ';garage.style.cssText='position:fixed;left:12px;bottom:12px;z-index:20';root.appendChild(garage);
@@ -258,6 +261,7 @@ async function start(){
   hide.onclick=()=>{hidden=true;if(modeOpen)closeMode();closeGarage();for(const e of ui){displays.set(e,e.style.display);e.style.display='none';}};
   canvas.addEventListener('pointerdown',e=>{if(!hidden)return;hidden=false;for(const el of ui)el.style.display=displays.get(el)??'';e.stopImmediatePropagation();},{capture:true});
   let yaw=145,pitch=5,dist=5.8;let introActive=false;
+  app.on('update',(dt:number)=>{if(seated||introActive||modeOpen||garageOpen||!person.enabled||!idle||!idleExtras.length)return;const layer=model.anim!.baseLayer;if(!layer)return;if(idleRemaining>0){idleRemaining-=dt;if(idleRemaining<=0){layer.transition('ArmsCrossed',.35);idleWait=15+Math.random()*25;}return;}idleWait-=dt;if(idleWait<=0){const i=Math.floor(Math.random()*idleExtras.length);const track=idleExtras[i].resource as pc.AnimTrack;idleRemaining=Math.max(.5,track.duration-.35);layer.transition('IdleExtra'+i,.35);}});
   let lastInteraction=performance.now(),held=false;
   const wake=()=>{lastInteraction=performance.now();};
   window.addEventListener('pointerdown',()=>{held=true;wake();});
