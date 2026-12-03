@@ -1,3 +1,4 @@
+import {characters,selectedCharacter} from './characters';
 import * as pc from 'playcanvas';
 import './style.css';
 import {cars,fitCar} from './cars';
@@ -9,7 +10,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.80';
+const VERSION='0.0.81';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -143,10 +144,10 @@ async function start(){
   let initialAsset=carAsset;try{if(selected!=='RB33')initialAsset=await load(cars[selected].url);}catch(e){console.warn('Saved car unavailable',e);selected='RB33';}
   let vehicle=(initialAsset.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity() as pc.Entity;fitCar(vehicle,car,selected);
   if(selected==='SR14'){const silver=mat([.82,.85,.9],.65,.88);for(const r of vehicle.findComponents('render') as pc.RenderComponent[]){r.receiveShadows=false;for(const mi of r.meshInstances)if(/M_CarPaint(?:Normal)?_Max/.test(mi.node.name))mi.material=silver;}}
-  const charAsset=await load('https://raw.githubusercontent.com/sawacan/touge-next/main/Meshy_AI_model_20261202_animated_mixamo_All_animation.glb');
+  let character=selectedCharacter();let charAsset:pc.Asset;try{charAsset=await load(characters[character].url);}catch(e){console.warn('Character fallback',e);character='iroha';charAsset=await load(characters.iroha.url);localStorage.setItem('next-character','iroha');}
   const model=(charAsset.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity() as pc.Entity;fit(model,person,1.65,true);
   const clips=(charAsset.resource as {animations:pc.Asset[]}).animations as pc.Asset[];
-  const idle=clips.find(x=>x.name.includes('01a235df'))??clips[2];
+  const idle=character==='reina'?clips[0]:(clips.find(x=>x.name.includes('01a235df'))??clips[2]??clips[0]);
   model.addComponent('anim',{activate:true});
   if(idle)model.anim!.assignAnimation('ArmsCrossed',idle.resource as pc.AnimTrack);
   const rest=new Map<pc.GraphNode,pc.Quat>();
@@ -155,7 +156,7 @@ async function start(){
   let seated=false;
   function pose(){seatPose(car,seatAnchor,person,model,selected,rest);}
   function stand(){person.reparent(car);for(const [n,q] of rest)n.setLocalRotation(q);const b=bounds(vehicle);person.setLocalPosition((b?.halfExtents.x??.9)+.65,0,selected==='SR14'?.10:.15);person.setLocalEulerAngles(0,180,0);model.anim!.enabled=true;if(idle)model.anim!.baseLayer?.play('ArmsCrossed');}
-  stand();ride.disabled=false;status.textContent=selected+' / 白崎いろは';
+  stand();ride.disabled=false;status.textContent=selected+' / '+characters[character].name;
   ride.addEventListener('click',()=>{seated=!seated;if(seated){model.anim!.enabled=false;pose();ride.textContent='降車';}else{stand();ride.textContent='乗車';}});
   const garage=document.createElement('button');garage.textContent='ガレージ';garage.style.cssText='position:fixed;left:12px;bottom:12px;z-index:20';root.appendChild(garage);
   const menu=document.createElement('div');menu.className='garage-panel garage-page';menu.style.display='none';root.appendChild(menu);
@@ -170,7 +171,7 @@ async function start(){
   for(const name of Object.keys(cars)){const button=document.createElement('button');button.className='car-card';button.dataset.name=name;const img=document.createElement('img');img.alt=name;img.dataset.car=name;const label=document.createElement('strong');label.textContent=name;button.append(label,img);cards.append(button);button.onclick=()=>choose(name);}
   confirm.onclick=async()=>{const name=pending;if(name===selected)return;confirm.disabled=true;gc.disabled=true;garage.disabled=true;ride.disabled=true;try{const asset=name==='RB33'?carAsset:await load(cars[name].url);const next=(asset.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity();const previous=vehicle.parent;vehicle.destroy();if(previous&&previous!==car)previous.destroy();vehicle=next;fitCar(vehicle,car,name);selected=name;
   if(name==='SR14'){const silver=mat([.82,.85,.9],.65,.88);for(const r of vehicle.findComponents('render') as pc.RenderComponent[]){r.receiveShadows=false;for(const mi of r.meshInstances){if(/M_CarPaint(?:Normal)?_Max/.test(mi.node.name))mi.material=silver;}}}
-  status.textContent=name+' / 白崎いろは';renderProfile();if(seated)pose();else stand();closeGarage();localStorage.setItem('next-selected-car',selected);startIntro();}catch(e){fail(e);}finally{garage.disabled=false;ride.disabled=false;gc.disabled=false;choose(selected);}};
+  status.textContent=name+' / '+characters[character].name;renderProfile();if(seated)pose();else stand();closeGarage();localStorage.setItem('next-selected-car',selected);startIntro();}catch(e){fail(e);}finally{garage.disabled=false;ride.disabled=false;gc.disabled=false;choose(selected);}};
   let thumbBusy=false;
   async function thumbnails(){if(thumbBusy)return;thumbBusy=true;try{
     for(const img of Array.from(menu.querySelectorAll<HTMLImageElement>('img[data-car]'))){
@@ -204,7 +205,7 @@ async function start(){
   function rankEmblem(j:number){const r=ranks[j],c=j===5?'#dce5ef':rankColors[j];return '<svg viewBox="0 0 100 100" aria-label="RANK '+r+'"><path d="M8 78 L36 65 L15 89 Z M62 24 L94 9 L79 28 Z" fill="'+c+'"/><text x="48" y="74" text-anchor="middle" font-family="Arial,sans-serif" font-size="76" font-weight="900" font-style="italic" fill="'+c+'">'+r+'</text></svg>';}
   function renderProfile(){
     const i=rankIndex(),rank=ranks[i],color=rankColors[i],total=profile.wins+profile.losses;
-    profileButton.replaceChildren();const name=document.createElement('strong');name.textContent=profile.name;const meta=document.createElement('small');meta.textContent='RANK '+rank+'  /  '+profile.rp.toLocaleString()+' RP  /  '+profile.money.toLocaleString()+' C';meta.style.color=color;const badge=document.createElement('span');badge.className='profile-badge';badge.innerHTML=rankEmblem(i);const info=document.createElement('span');info.className='profile-card-info';const details=document.createElement('span');details.className='profile-vehicle';details.textContent=selected+'  /  白崎いろは';info.append(name,meta,details);profileButton.style.setProperty('--rank-color',color);profileButton.append(badge,info);
+    profileButton.replaceChildren();const name=document.createElement('strong');name.textContent=profile.name;const meta=document.createElement('small');meta.textContent='RANK '+rank+'  /  '+profile.rp.toLocaleString()+' RP  /  '+profile.money.toLocaleString()+' C';meta.style.color=color;const badge=document.createElement('span');badge.className='profile-badge';badge.innerHTML=rankEmblem(i);const info=document.createElement('span');info.className='profile-card-info';const details=document.createElement('span');details.className='profile-vehicle';details.textContent=selected+'  /  '+characters[character].name;info.append(name,meta,details);profileButton.style.setProperty('--rank-color',color);profileButton.append(badge,info);
     const rate=total?profile.wins/total*100:0;
     profilePanel.style.setProperty('--active-rank',color);
     profilePanel.innerHTML='<div class="profile-heading"><div><small>TOUGE NEXT / DRIVER DATA</small><strong>PLAYER PROFILE</strong></div><button class="profile-close">BACK ×</button></div><div class="driver-layout"><div class="driver-hero"><div class="driver-kicker">ONLINE / CLASS '+rank+'</div><div class="driver-emblem">'+rankEmblem(i)+'</div><div class="driver-nameplate"><small>DRIVER NAME</small><div class="profile-name"></div><button class="profile-edit">EDIT NAME</button></div></div><div class="driver-data"><div class="driver-points"><div><small>RANK POINT</small><b>'+profile.rp.toLocaleString()+' <em>RP</em></b></div><div><small>CREDIT</small><b>'+profile.money.toLocaleString()+' <em>C</em></b></div></div><div class="driver-record"><small>ONLINE BATTLE RECORD</small><div class="driver-stats">'+[['BATTLES',total],['WINS',profile.wins],['LOSSES',profile.losses],['WIN RATE',rate.toFixed(1)+'%']].map(([label,value])=>'<div><small>'+label+'</small><b>'+value+'</b></div>').join('')+'</div><div class="driver-winbar"><i style="width:'+rate+'%"></i></div><div class="driver-bar-label"><span>WIN</span><span>LOSS</span></div></div></div></div><div class="driver-progression"><div class="driver-progression-title"><strong>RANK PROGRESSION</strong><small>CURRENT CLASS / '+rank+'</small></div><div class="profile-track">'+ranks.map((r,j)=>'<div class="profile-step '+(j===i?'current':'')+'" style="--rank-color:'+rankColors[j]+'"><span class="profile-pointer">'+(j===i?'▼':'')+'</span>'+rankEmblem(j)+'<i></i><small>'+r+'</small></div>').join('')+'</div></div>';
@@ -240,7 +241,7 @@ async function start(){
   iconButton(refresh,'更新確認','<path d="M20 7a9 9 0 1 0 1 9M20 2v6h-6"/>');
   (document.querySelector('#left') as HTMLElement).style.display='none';(document.querySelector('#right') as HTMLElement).style.display='none';
   garage.style.cssText='';homeNav.append(garage);
-  for(const label of ['キャラ','ショップ','ガチャ','イベント']){const button=document.createElement('button');button.textContent=label;button.onclick=()=>{const panel=document.createElement('div');panel.className='ta-panel';const title=document.createElement('strong');title.textContent=label+' / 準備中';const back=document.createElement('button');back.textContent='戻る';back.onclick=()=>panel.remove();panel.append(title,back);root.append(panel);};homeNav.append(button);}
+  for(const label of ['キャラ','ショップ','ガチャ','イベント']){const button=document.createElement('button');button.textContent=label;button.onclick=()=>{if(label==='キャラ'){const panel=document.createElement('div');panel.className='character-page';const heading=document.createElement('h2');heading.textContent='CHARACTER / SELECT DRIVER';panel.append(heading);const list=document.createElement('div');list.className='character-list';panel.append(list);let pendingCharacter=character;const confirm=document.createElement('button');confirm.textContent='SELECT';confirm.disabled=true;for(const key of ['iroha','reina'] as const){const item=document.createElement('button');item.className='character-choice';item.textContent=characters[key].name;item.classList.toggle('chosen',key===character);item.onclick=()=>{pendingCharacter=key;for(const x of Array.from(list.children))x.classList.toggle('chosen',x===item);confirm.disabled=key===character;};list.append(item);}confirm.onclick=()=>{localStorage.setItem('next-character',pendingCharacter);location.search='?home=1&v='+VERSION+'&_='+Date.now();};const back=document.createElement('button');back.textContent='BACK';back.onclick=()=>panel.remove();panel.append(confirm,back);root.append(panel);return;}const panel=document.createElement('div');panel.className='ta-panel';const title=document.createElement('strong');title.textContent=label+' / 準備中';const back=document.createElement('button');back.textContent='戻る';back.onclick=()=>panel.remove();panel.append(title,back);root.append(panel);};homeNav.append(button);}
   homeNav.append(ta);
   const menuIcons:Record<string,string>={
     'ガレージ':'<path d="M3 28V9L16 3l13 6v19M6 12h20v16M8 15h16M8 18h16"/><path d="M8 25l2-5h12l2 5v5h-3v-2H11v2H8z" fill="#172333"/><path d="M11 24h10M10 26h2m8 0h2"/>',

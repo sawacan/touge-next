@@ -1,3 +1,4 @@
+import {characters,selectedCharacter} from './characters';
 import * as pc from 'playcanvas';
 import {cars,fitCar} from './cars';
 import {headlights,realMode,animeMode} from './fx';
@@ -49,7 +50,7 @@ else for(let i=0;i<4;i++){let bb:pc.BoundingBox|undefined;for(const b of boxes[i
 let wheelSpin=0;
 
 const driver=new pc.Entity('DriverSeat');cabin.addChild(driver);
-const charAsset=await new Promise<pc.Asset>((resolve,reject)=>app.assets.loadFromUrl('https://raw.githubusercontent.com/sawacan/touge-next/main/Meshy_AI_model_20261202_animated_mixamo_All_animation.glb','container',(e,a)=>e||!a?reject(e):resolve(a)));
+const charAsset=await new Promise<pc.Asset>((resolve,reject)=>app.assets.loadFromUrl(characters[selectedCharacter()].url,'container',(e,a)=>e||!a?reject(e):resolve(a)));
 const person=new pc.Entity('Iroha');app.root.addChild(person);
 const charModel=(charAsset.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity();person.addChild(charModel);let cb:pc.BoundingBox|undefined;for(const r of charModel.findComponents('render') as pc.RenderComponent[])for(const m of r.meshInstances){if(!cb)cb=m.aabb.clone();else cb.add(m.aabb);}if(cb){const center=cb.center.clone();const k=1.65/Math.max(.01,cb.halfExtents.y*2);charModel.setLocalScale(k,k,k);charModel.setLocalPosition(-center.x*k,-(center.y-cb.halfExtents.y)*k,-center.z*k);}
 person.reparent(cabin);person.setLocalPosition(0,0,0);person.setLocalEulerAngles(0,0,0);const rest=new Map<pc.GraphNode,pc.Quat>();function capture(n:pc.GraphNode){rest.set(n,n.getLocalRotation().clone());for(const c of n.children)capture(c);}capture(charModel);seatPose(cabin,driver,person,charModel,name,rest);cabin.reparent(car);cabin.setLocalPosition(0,-.51,0);cabin.setLocalEulerAngles(0,180,0);for(const r of charModel.findComponents('render') as pc.RenderComponent[]){r.enabled=true;for(const mi of r.meshInstances){mi.visible=true;mi.cull=false;}}
