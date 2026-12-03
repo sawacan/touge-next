@@ -59,3 +59,5 @@ nav.home-nav{position:fixed;left:var(--home-menu-left,max(20px,env(safe-area-ins
 .home-nav button:last-child{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));width:clamp(135px,22vw,230px);height:clamp(34px,9vh,52px);padding:4px 12px;justify-content:center;font-size:clamp(12px,1.7vw,17px)}
 .home-utility{bottom:calc(max(12px,env(safe-area-inset-bottom)) + clamp(34px,9vh,52px) + 8px)}
 }
+
+.custom-editor{position:fixed;z-index:85;left:max(12px,env(safe-area-inset-left));top:10px;bottom:10px;width:min(34vw,300px);overflow:auto;touch-action:pan-y;background:#101721df;border-left:3px solid #f86c3b;padding:8px;display:flex;flex-direction:column;gap:5px;font-size:11px}.custom-editor button{padding:5px;font-size:10px;border-radius:0}.custom-editor label{display:flex;flex-direction:column;gap:1px}.custom-editor input[type=range]{width:100%;touch-action:pan-x}.custom-editor select{width:100%;background:#202d40;color:white;padding:4px}.custom-row{display:flex;gap:4px;flex-wrap:wrap}.custom-editor input[type=color]{width:100%;min-height:30px}

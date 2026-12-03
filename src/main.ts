@@ -1,3 +1,4 @@
+import {applyCustom,readCustom,editor} from './custom';
 import {characters,selectedCharacter} from './characters';
 import * as pc from 'playcanvas';
 import './style.css';
@@ -10,7 +11,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.93';
+const VERSION='0.0.94';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -162,10 +163,12 @@ async function start(){
   function stand(){gesture=-1;gestureBase.clear();idleWait=8+Math.random()*12;idleRemaining=0;person.reparent(car);for(const [n,q] of rest)n.setLocalRotation(q);const b=bounds(vehicle);person.setLocalPosition((b?.halfExtents.x??.9)+.65,0,selected==='SR14'?-.20:-.15);person.setLocalEulerAngles(0,160,0);model.anim!.enabled=true;if(idle)model.anim!.baseLayer?.play('ArmsCrossed');}
   stand();ride.disabled=false;status.textContent=selected+' / '+characters[character].name;
   ride.addEventListener('click',()=>{seated=!seated;if(seated){gesture=-1;gestureBase.clear();model.anim!.enabled=false;pose();ride.textContent='降車';}else{stand();ride.textContent='乗車';}});
+  void applyCustom(app,vehicle,car,readCustom(selected));
+  let customOpen=false;
   const garage=document.createElement('button');garage.textContent='ガレージ';garage.style.cssText='position:fixed;left:12px;bottom:12px;z-index:20';root.appendChild(garage);
   const menu=document.createElement('div');menu.className='garage-panel garage-page';menu.style.display='none';root.appendChild(menu);
   let pending=selected,garageOpen=false;
-  const gh=document.createElement('div');gh.className='garage-heading';gh.textContent='GARAGE / 車両選択';const gc=document.createElement('button');gc.textContent='戻る ×';gh.append(gc);menu.append(gh);
+  const gh=document.createElement('div');gh.className='garage-heading';gh.textContent='GARAGE / 車両選択';const gc=document.createElement('button');gc.textContent='戻る ×';const customButton=document.createElement('button');customButton.textContent='CUSTOM';gh.append(customButton,gc);customButton.onclick=()=>{closeGarage();customOpen=true;const old=[yaw,pitch,dist];const shown=person.enabled;person.enabled=false;modeHome(false);editor(root,selected,d=>{void applyCustom(app,vehicle,car,d);},side=>{yaw=side==='left'?90:side==='right'?-90:side==='rear'?0:side==='front'?180:145;pitch=side==='hood'?65:5;dist=6;updateCamera();},()=>{customOpen=false;person.enabled=shown;[yaw,pitch,dist]=old;modeHome(true);lastInteraction=performance.now();updateCamera();});};menu.append(gh);
   const cards=document.createElement('div');cards.className='garage-cards';menu.append(cards);
   const confirm=document.createElement('button');confirm.className='garage-confirm';menu.append(confirm);
   function choose(name:string){pending=name;for(const b of Array.from(cards.querySelectorAll<HTMLButtonElement>('button'))){b.classList.toggle('chosen',b.dataset.name===name);}confirm.textContent=name===selected?'乗車中 / '+name:'乗り換え / '+name;confirm.disabled=name===selected;}
@@ -175,7 +178,7 @@ async function start(){
   for(const name of Object.keys(cars)){const button=document.createElement('button');button.className='car-card';button.dataset.name=name;const img=document.createElement('img');img.alt=name;img.dataset.car=name;const label=document.createElement('strong');label.textContent=name;button.append(label,img);cards.append(button);button.onclick=()=>choose(name);}
   confirm.onclick=async()=>{const name=pending;if(name===selected)return;confirm.disabled=true;gc.disabled=true;garage.disabled=true;ride.disabled=true;try{const asset=name==='RB33'?carAsset:await load(cars[name].url);const next=(asset.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity();const previous=vehicle.parent;vehicle.destroy();if(previous&&previous!==car)previous.destroy();vehicle=next;fitCar(vehicle,car,name);selected=name;
   if(name==='SR14'){const silver=mat([.82,.85,.9],localStorage.getItem('next-fx')==='toon'?.08:.65,localStorage.getItem('next-fx')==='toon'?.62:.88);toonShade(silver);for(const r of vehicle.findComponents('render') as pc.RenderComponent[]){r.receiveShadows=false;for(const mi of r.meshInstances){if(/M_CarPaint(?:Normal)?_Max/.test(mi.node.name))mi.material=silver;}}}
-  status.textContent=name+' / '+characters[character].name;renderProfile();if(seated)pose();else stand();closeGarage();localStorage.setItem('next-selected-car',selected);startIntro();}catch(e){fail(e);}finally{garage.disabled=false;ride.disabled=false;gc.disabled=false;choose(selected);}};
+  void applyCustom(app,vehicle,car,readCustom(name));status.textContent=name+' / '+characters[character].name;renderProfile();if(seated)pose();else stand();closeGarage();localStorage.setItem('next-selected-car',selected);startIntro();}catch(e){fail(e);}finally{garage.disabled=false;ride.disabled=false;gc.disabled=false;choose(selected);}};
   let thumbBusy=false;
   async function thumbnails(){if(thumbBusy)return;thumbBusy=true;try{
     for(const img of Array.from(menu.querySelectorAll<HTMLImageElement>('img[data-car]'))){
@@ -288,7 +291,7 @@ async function start(){
   window.addEventListener('pointercancel',()=>{held=false;wake();});
   window.addEventListener('pointermove',()=>{if(held)wake();});
   window.addEventListener('wheel',wake);
-  app.on('update',(dt:number)=>{if(!introActive&&!cameraMotion&&!modeOpen&&!held&&performance.now()-lastInteraction>5000){yaw+=dt*7;pitch+=(5-pitch)*Math.min(1,dt*2);updateCamera();}});
+  app.on('update',(dt:number)=>{if(!customOpen&&!introActive&&!cameraMotion&&!modeOpen&&!held&&performance.now()-lastInteraction>5000){yaw+=dt*7;pitch+=(5-pitch)*Math.min(1,dt*2);updateCamera();}});
   function moveModeCamera(){const from=camera.getPosition().clone(),rot=camera.getRotation().clone();updateCamera();const to=camera.getPosition().clone(),endRot=camera.getRotation().clone();camera.setPosition(from);camera.setRotation(rot);const token=++cameraMotion;let time=0;const tick=(dt:number)=>{if(cameraMotion!==token){app.off('update',tick);return;}time+=dt;const x=Math.min(1,time/.85),p=x*x*(3-2*x);camera.setPosition(new pc.Vec3().lerp(from,to,p));camera.setRotation(new pc.Quat().slerp(rot,endRot,p));if(x===1){app.off('update',tick);cameraMotion=0;lastInteraction=performance.now();}};app.on('update',tick);}
   function updateCamera(){const a=yaw*Math.PI/180,b=pitch*Math.PI/180,t=new pc.Vec3(modeOpen?.35:0,modeOpen?.58:.8,modeOpen?-.65:0);const dir=new pc.Vec3(Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b));let safe=dist;if(dir.z>0)safe=Math.min(safe,6.1/dir.z);camera.setPosition(t.clone().add(dir.mulScalar(safe)));camera.lookAt(t);}
   updateCamera();
