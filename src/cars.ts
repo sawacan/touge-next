@@ -17,18 +17,17 @@ export function fitCar(e:pc.Entity,parent:pc.Entity,name:string,race=false){
  const inv=parent.getWorldTransform().clone().invert(),center=inv.transformPoint(b.center);
  const k=s.length/Math.max(.001,2*Math.max(b.halfExtents.x,b.halfExtents.z));
  pivot.setLocalScale(k,k,k);pivot.setLocalPosition(-center.x*k,-(center.y-b.halfExtents.y)*k-(race?.51:0),-center.z*k);
- if(name==='SR15'||name==='RB34'){
- const copies=new Map<pc.Material,pc.StandardMaterial>();
+ if(name==='SR15'){
+ const silver=new pc.StandardMaterial();silver.diffuse=new pc.Color(.82,.85,.9);silver.useMetalness=true;silver.metalness=.65;silver.gloss=.88;silver.update();
  for(const r of e.findComponents('render') as pc.RenderComponent[]){r.receiveShadows=false;for(const mi of r.meshInstances){
  const src=mi.material;if(!(src instanceof pc.StandardMaterial))continue;
  const label=src.name+' '+mi.node.name;
- const lamp=/headlight|head_light|taillight|tail_light|lamp|indicator|brake.light|reverse.light|turn.signal|emiss|lightmask/i.test(label)&&!/glass|window|body|paint/i.test(label);
- const paint=/carpaint|car_paint|bodypaint|body_paint|paint|carbody/i.test(src.name)&&!/glass|light|lamp|interior/i.test(src.name);
- if(!lamp&&!paint)continue;
- let mat=copies.get(src);if(!mat){mat=src.clone();copies.set(src,mat);}
- if(paint){mat.useMetalness=true;mat.metalness=.65;mat.gloss=.88;mat.metalnessMap=null;mat.glossMap=null;}
- if(lamp){mat.emissive=new pc.Color(0,0,0);mat.emissiveIntensity=0;mat.emissiveMap=null;const d=mat.diffuse;if(d.g>d.r*1.4&&d.g>d.b*1.4||d.b>d.r*1.4&&d.b>d.g*1.4){mat.diffuse=new pc.Color(.18,.18,.18);}}
- mat.update();mi.material=mat;
+ const lamp=/head.?light|tail.?light|lamp|indicator|brake.?light|reverse.?light|turn.?signal|emiss|light.?mask|light.?glass|light.?l|light.?r|lights/i.test(label);
+ const paint=/car.?paint|body.?paint|paint|car.?body/i.test(label)&&!/glass|light|lamp|interior|wheel|rim|tire/i.test(label);
+ if(paint){mi.material=silver;continue;}
+ if(lamp){const mat=src.clone();mat.emissive=new pc.Color(0,0,0);mat.emissiveIntensity=0;mat.emissiveMap=null;mat.diffuseMap=null;mat.diffuseVertexColor=false;mat.diffuse=new pc.Color(.24,.24,.24);mat.update();mi.material=mat;}
+ else if(src.emissiveMap||src.emissiveIntensity>0){const mat=src.clone();mat.emissive=new pc.Color(0,0,0);mat.emissiveMap=null;mat.emissiveIntensity=0;mat.update();mi.material=mat;}
+ console.info('SR15 material',label,paint,lamp);
  }}
  }
 }
