@@ -9,7 +9,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.76';
+const VERSION='0.0.77';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -250,7 +250,7 @@ async function start(){
     'イベント':'<path d="M5 7h22v22H5zM5 13h22M10 3v8M22 3v8"/><path d="m16 16 2 4 5 .5-4 3 1 4-4-2-4 2 1-4-4-3 5-.5z" fill="#f86c3b" stroke="none"/>',
     'モード選択':'<path d="M5 30V3M5 5c8-5 14 5 24 0v17c-10 5-16-5-24 0z"/><path d="M6 5l6-1v6l-6 1zm6 5 6 2v6l-6-2zm6-4 6 1v6l-6-1zm6 7 5-1v6l-5 1zM6 17l6-1v6l-6 1zm12 1 6 1v5l-6-1z" fill="currentColor" stroke="none"/>'
   };
-  for(const button of Array.from(homeNav.querySelectorAll('button'))){const label=button.textContent||'';if(!menuIcons[label])continue;const icon=document.createElement('span');icon.className='home-menu-icon';icon.innerHTML='<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+menuIcons[label]+'</svg>';const caption=document.createElement('span');caption.textContent=label;button.replaceChildren(icon,caption);}
+  for(const button of Array.from(homeNav.querySelectorAll('button'))){const label=button.textContent||'';if(!menuIcons[label])continue;const icon=document.createElement('span');icon.className='home-menu-icon';icon.innerHTML='<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+menuIcons[label]+'</svg>';const caption=document.createElement('span');caption.textContent=({'ガレージ':'GARAGE','キャラ':'CHARACTER','ショップ':'SHOP','ガチャ':'GACHA','イベント':'EVENT','モード選択':'SELECT MODE'} as Record<string,string>)[label]??label;button.replaceChildren(icon,caption);}
 (status as HTMLElement).style.display='none';
   const ui=Array.from(root.children).filter(e=>e!==canvas&&e.id!=='error') as HTMLElement[];
   const displays=new Map<HTMLElement,string>();

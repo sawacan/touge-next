@@ -36,3 +36,6 @@ body:has(.ta-controls) nav.race-utility{position:fixed;left:auto;right:max(8px,e
 
 /* Atmosphere comparison: isolate navigation pictograms. */
 .home-nav .home-menu-icon{display:none!important}
+
+/* Restore original home navigation typography and intrinsic button sizing. */
+.home-nav{display:flex;width:auto;max-width:94vw;gap:7px;justify-content:center}.home-nav button{flex:none;min-height:0;padding:9px 12px;font-size:13px;font-weight:900;font-style:italic;letter-spacing:.07em}.home-nav button:last-child{background:linear-gradient(110deg,#243247e8,#101721b8);border:1px solid #78889b88;border-left:3px solid #f86c3b}.home-nav button:before{display:none}@media(max-width:700px){.home-nav{gap:4px}.home-nav button{font-size:10px;padding:9px 6px}}@media(orientation:portrait){.home-nav{flex-wrap:wrap;width:94vw}}
