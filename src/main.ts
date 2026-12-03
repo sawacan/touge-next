@@ -9,7 +9,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.56';
+const VERSION='0.0.57';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -65,9 +65,11 @@ async function start(){
   box('workshop roof',[0,4.65,10],[18.7,.32,6.8],trim);
   box('front fascia',[0,4.02,6.95],[18,.95,.35],cladding);
   for(const x of [-8.6,-3,3,8.6])box('front column',[x,1.8,7],[.45,3.6,.55],concrete);
+  let centerShutter:pc.Entity|undefined;
   for(const x of [-5.8,0,5.8]){
-    box('roller shutter',[x,1.75,7.12],[5.1,3.5,.18],shutter);
-    for(let y=.12;y<3.5;y+=.19)box('shutter seam',[x,y,7.015],[5.05,.025,.045],trim);
+    const door=new pc.Entity('Roller shutter assembly');app.root.addChild(door);door.setPosition(x,0,7.12);if(x===0)centerShutter=door;
+    box('roller shutter',[0,1.75,0],[5.1,3.5,.18],shutter,door);
+    for(let y=.12;y<3.5;y+=.19)box('shutter seam',[0,y,-.105],[5.05,.025,.045],trim,door);
     box('shutter header',[x,3.55,6.91],[5.3,.22,.38],trim);
     box('canopy light',[x,3.66,6.54],[1.5,.10,.18],lampMat);
     const l=new pc.Entity('Workshop exterior light');l.addComponent('light',{type:'omni',color:new pc.Color(.76,.85,1),intensity:1.4,range:8});l.setPosition(x,3.35,6.1);app.root.addChild(l);
@@ -204,7 +206,7 @@ async function start(){
   const displays=new Map<HTMLElement,string>();
   hide.onclick=()=>{hidden=true;if(modeOpen)closeMode();closeGarage();for(const e of ui){displays.set(e,e.style.display);e.style.display='none';}};
   canvas.addEventListener('pointerdown',e=>{if(!hidden)return;hidden=false;for(const el of ui)el.style.display=displays.get(el)??'';e.stopImmediatePropagation();},{capture:true});
-  let yaw=145,pitch=5,dist=5.8;
+  let yaw=145,pitch=5,dist=5.8;let introActive=false;
   let lastInteraction=performance.now(),held=false;
   const wake=()=>{lastInteraction=performance.now();};
   window.addEventListener('pointerdown',()=>{held=true;wake();});
@@ -212,7 +214,7 @@ async function start(){
   window.addEventListener('pointercancel',()=>{held=false;wake();});
   window.addEventListener('pointermove',()=>{if(held)wake();});
   window.addEventListener('wheel',wake);
-  app.on('update',(dt:number)=>{if(!modeOpen&&!held&&performance.now()-lastInteraction>5000){yaw+=dt*7;pitch+=(5-pitch)*Math.min(1,dt*2);updateCamera();}});
+  app.on('update',(dt:number)=>{if(!introActive&&!modeOpen&&!held&&performance.now()-lastInteraction>5000){yaw+=dt*7;pitch+=(5-pitch)*Math.min(1,dt*2);updateCamera();}});
   function updateCamera(){const a=yaw*Math.PI/180,b=pitch*Math.PI/180,t=new pc.Vec3(modeOpen?.35:0,modeOpen?.58:.8,modeOpen?-.65:0);const dir=new pc.Vec3(Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b));let safe=dist;if(dir.z>0)safe=Math.min(safe,6.1/dir.z);camera.setPosition(t.clone().add(dir.mulScalar(safe)));camera.lookAt(t);}
   updateCamera();
   document.querySelector('#left')!.addEventListener('click',()=>{yaw-=16;updateCamera();});
@@ -231,6 +233,20 @@ async function start(){
   function release(e:PointerEvent){touches.delete(e.pointerId);pinch=0;down=false;}
   canvas.addEventListener('pointerup',release);canvas.addEventListener('pointercancel',release);
   let frames=0,time=0;app.on('update',(dt:number)=>{frames++;time+=dt;if(time>=1){document.querySelector('#fps')!.textContent='FPS '+Math.round(frames/time);frames=0;time=0;}});
+  // Title and one-shot garage arrival cinematic.
+  const title=document.createElement('div');title.className='title-screen';title.innerHTML='<div class="title-mark">TOUGE <em>NEXT</em><small>THE NEXT STAGE OF TOUGE BATTLE</small></div><button class="title-start">PRESS START</button><small class="title-version">VER. '+VERSION+'</small>';root.append(title);
+  const homeDisplays=new Map<HTMLElement,string>();for(const el of ui){homeDisplays.set(el,el.style.display);el.style.display='none';}
+  introActive=true;camera.setPosition(-7,2.1,-8);camera.lookAt(0,.8,2);
+  const smooth=(v:number)=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v);};
+  const startIntro=()=>{title.remove();const skip=document.createElement('button');skip.className='intro-skip';skip.textContent='SKIP »';root.append(skip);
+    let elapsed=0,finished=false;person.enabled=false;car.setPosition(0,0,9.4);car.setEulerAngles(0,0,0);
+    const finish=()=>{if(finished)return;finished=true;app.off('update',tick);centerShutter?.setLocalPosition(0,0,7.12);car.setPosition(0,0,0);person.enabled=true;stand();yaw=145;pitch=5;dist=5.8;updateCamera();introActive=false;lastInteraction=performance.now();skip.remove();for(const el of ui)el.style.display=homeDisplays.get(el)??'';};
+    const tick=(dt:number)=>{elapsed+=Math.min(dt,.1);const open=smooth((elapsed-.35)/1.45),close=smooth((elapsed-5.4)/1.3);centerShutter?.setLocalPosition(0,3.65*open*(1-close),7.12);car.setPosition(0,0,9.4*(1-smooth((elapsed-1.9)/3.4)));
+      if(elapsed<2){camera.setPosition(-6,1.45,-3);camera.lookAt(0,1.3,7);}
+      else if(elapsed<5.4){const p=smooth((elapsed-2)/3.4);camera.setPosition(-5+1.7*p,1.05-.55*p,-2-1.4*p);camera.lookAt(0,.7,car.getPosition().z);}
+      else{const p=smooth((elapsed-5.4)/2.4);const a=145*Math.PI/180,b=5*Math.PI/180;const end=new pc.Vec3(Math.sin(a)*Math.cos(b)*5.8,.8+Math.sin(b)*5.8,Math.cos(a)*Math.cos(b)*5.8);camera.setPosition(new pc.Vec3(-3.3,.5,-3.4).lerp(new pc.Vec3(-3.3,.5,-3.4),end,p));camera.lookAt(0,.8,0);}
+      if(elapsed>=7.8)finish();};skip.onclick=finish;app.on('update',tick);
+  };title.querySelector('button')!.addEventListener('click',startIntro,{once:true});
   window.addEventListener('resize',()=>app.resizeCanvas());
 }
 start().catch(fail);
