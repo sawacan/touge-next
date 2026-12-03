@@ -33,3 +33,6 @@ body:has(.ta-controls) nav.race-utility{position:fixed;left:auto;right:max(8px,e
 
 /* Atmosphere comparison: hide home player card only; preserve profile data. */
 #app>button.profile-hud{display:none!important}
+
+/* Atmosphere comparison: isolate navigation pictograms. */
+.home-nav .home-menu-icon{display:none!important}
