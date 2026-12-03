@@ -77,3 +77,5 @@ nav.home-nav{position:fixed;left:var(--home-menu-left,max(20px,env(safe-area-ins
 .custom-editor.inch-flyout{position:fixed;width: min(24vw,180px);height:auto;max-height:45vh;z-index:90;overflow:auto;right:auto;bottom:auto;}
 
 .custom-editor input.tuning-range{appearance:none;-webkit-appearance:none;background:#344052;border:1px solid #586477;height:7px;border-radius:0;accent-color:#ef743d;width:100%;margin:12px 0;}.custom-editor input.tuning-range::-webkit-slider-thumb{-webkit-appearance:none;width:12px;height:23px;background:#ef743d;border:1px solid #ffb18a;border-radius:1px;box-shadow:0 0 6px #ed6a3544;}.custom-editor input.tuning-range::-moz-range-thumb{width:12px;height:23px;background:#ef743d;border:1px solid #ffb18a;border-radius:1px;}
+
+.garage-actions{display:flex;gap:10px;grid-column:1/-1;}.garage-actions button{flex:1;position:static;width:auto;min-width:0;}
