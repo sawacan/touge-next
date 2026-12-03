@@ -9,7 +9,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.73';
+const VERSION='0.0.74';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -316,7 +316,7 @@ async function start(){
       const a=145*Math.PI/180,b=5*Math.PI/180;const end=new pc.Vec3(Math.sin(a)*Math.cos(b)*5.8,.8+Math.sin(b)*5.8,Math.cos(a)*Math.cos(b)*5.8);
       const keys=[{t:0,p:new pc.Vec3(-7,2.1,-8),look:new pc.Vec3(0,.8,2)},{t:1.9,p:new pc.Vec3(-6,1.45,-3),look:new pc.Vec3(0,1.3,7)},{t:5.4,p:new pc.Vec3(-3.3,.5,-3.4),look:new pc.Vec3(0,.8,0)},{t:7.8,p:end,look:new pc.Vec3(0,.8,0)}];let k=0;while(k<keys.length-2&&elapsed>keys[k+1].t)k++;const u=smooth((elapsed-keys[k].t)/(keys[k+1].t-keys[k].t));camera.setPosition(new pc.Vec3().lerp(keys[k].p,keys[k+1].p,u));camera.lookAt(new pc.Vec3().lerp(keys[k].look,keys[k+1].look,u));
       if(elapsed>=7.8)finish();};skip.onclick=finish;app.on('update',tick);
-  };title.querySelector('button')!.addEventListener('click',startIntro,{once:true});
+  };title.querySelector('button')!.addEventListener('click',startIntro,{once:true});if(new URLSearchParams(location.search).has('home')){title.remove();car.enabled=true;introActive=false;person.enabled=true;car.setPosition(0,0,0);centerShutter?.setLocalPosition(0,0,7.12);yaw=145;pitch=5;dist=5.8;updateCamera();lastInteraction=performance.now();for(const el of ui)el.style.display=homeDisplays.get(el)??'';const u=new URL(location.href);u.searchParams.delete('home');history.replaceState(null,'',u.toString());}
   window.addEventListener('resize',()=>app.resizeCanvas());
 }
 start().catch(fail);
