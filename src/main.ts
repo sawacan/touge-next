@@ -10,7 +10,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.86';
+const VERSION='0.0.87';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -156,11 +156,12 @@ async function start(){
   const rest=new Map<pc.GraphNode,pc.Quat>();
   function capture(n:pc.GraphNode){rest.set(n,n.getLocalRotation().clone());for(const c of n.children)capture(c);}
   capture(model);
+  let gesture=-1,gestureTime=0;const gestureBase=new Map<pc.GraphNode,pc.Quat>();let basePersonY=0;
   let seated=false;
   function pose(){seatPose(car,seatAnchor,person,model,selected,rest);}
-  function stand(){idleWait=15+Math.random()*25;idleRemaining=0;person.reparent(car);for(const [n,q] of rest)n.setLocalRotation(q);const b=bounds(vehicle);person.setLocalPosition((b?.halfExtents.x??.9)+.65,0,selected==='SR14'?.10:.15);person.setLocalEulerAngles(0,180,0);model.anim!.enabled=true;if(idle)model.anim!.baseLayer?.play('ArmsCrossed');}
+  function stand(){gesture=-1;gestureBase.clear();idleWait=15+Math.random()*25;idleRemaining=0;person.reparent(car);for(const [n,q] of rest)n.setLocalRotation(q);const b=bounds(vehicle);person.setLocalPosition((b?.halfExtents.x??.9)+.65,0,selected==='SR14'?.10:.15);person.setLocalEulerAngles(0,180,0);model.anim!.enabled=true;if(idle)model.anim!.baseLayer?.play('ArmsCrossed');}
   stand();ride.disabled=false;status.textContent=selected+' / '+characters[character].name;
-  ride.addEventListener('click',()=>{seated=!seated;if(seated){model.anim!.enabled=false;pose();ride.textContent='降車';}else{stand();ride.textContent='乗車';}});
+  ride.addEventListener('click',()=>{seated=!seated;if(seated){gesture=-1;gestureBase.clear();model.anim!.enabled=false;pose();ride.textContent='降車';}else{stand();ride.textContent='乗車';}});
   const garage=document.createElement('button');garage.textContent='ガレージ';garage.style.cssText='position:fixed;left:12px;bottom:12px;z-index:20';root.appendChild(garage);
   const menu=document.createElement('div');menu.className='garage-panel garage-page';menu.style.display='none';root.appendChild(menu);
   let pending=selected,garageOpen=false;
@@ -261,7 +262,20 @@ async function start(){
   hide.onclick=()=>{hidden=true;if(modeOpen)closeMode();closeGarage();for(const e of ui){displays.set(e,e.style.display);e.style.display='none';}};
   canvas.addEventListener('pointerdown',e=>{if(!hidden)return;hidden=false;for(const el of ui)el.style.display=displays.get(el)??'';e.stopImmediatePropagation();},{capture:true});
   let yaw=145,pitch=5,dist=5.8;let introActive=false;
-  app.on('update',(dt:number)=>{if(seated||introActive||modeOpen||garageOpen||!person.enabled||!idle||!idleExtras.length)return;const layer=model.anim!.baseLayer;if(!layer)return;if(idleRemaining>0){idleRemaining-=dt;if(idleRemaining<=0){layer.transition('ArmsCrossed',.35);idleWait=15+Math.random()*25;}return;}idleWait-=dt;if(idleWait<=0){const i=Math.floor(Math.random()*idleExtras.length);const track=idleExtras[i].resource as pc.AnimTrack;idleRemaining=Math.max(.5,track.duration-.35);layer.transition('IdleExtra'+i,.35);}});
+
+  const bone=(name:string)=>model.findByName('mixamorig:'+name)??model.findByName('mixamorig'+name);
+  function finishGesture(){if(gesture<0)return;for(const [n,q] of gestureBase)n.setLocalRotation(q);gestureBase.clear();gesture=-1;person.setLocalPosition(person.getLocalPosition().x,basePersonY,person.getLocalPosition().z);if(!seated){model.anim!.enabled=true;if(idle)model.anim!.baseLayer?.play('ArmsCrossed');}idleWait=15+Math.random()*25;}
+  function turnBone(name:string,axis:pc.Vec3,angle:number){const n=bone(name);if(!n)return;const q=new pc.Quat().setFromAxisAngle(axis,angle);n.setRotation(q.mul(n.getRotation().clone()));}
+  function aimBone(name:string,child:string,target:pc.Vec3,w:number){const n=bone(name),c=bone(child);if(!n||!c)return;const a=c.getPosition().clone().sub(n.getPosition()).normalize(),b=target.clone().sub(n.getPosition()).normalize();const axis=new pc.Vec3().cross(a,b);if(axis.lengthSq()<1e-8)return;turnBone(name,axis.normalize(),Math.acos(pc.math.clamp(a.dot(b),-1,1))*180/Math.PI*w);}
+  app.on('update',(dt:number)=>{if(seated||introActive||modeOpen||garageOpen||!person.enabled){if(gesture>=0&&!seated&&!introActive)finishGesture();return;}if(gesture<0){idleWait-=dt;if(idleWait>0)return;gesture=Math.floor(Math.random()*5);gestureTime=0;gestureBase.clear();for(const n of rest.keys())gestureBase.set(n,n.getLocalRotation().clone());basePersonY=person.getLocalPosition().y;model.anim!.enabled=false;}
+  gestureTime+=Math.min(dt,.1);const duration=gesture===1?5:3.8;const u=gestureTime/duration;if(u>=1){finishGesture();return;}const w=Math.sin(Math.PI*Math.min(1,u))**2;for(const [n,q] of gestureBase)n.setLocalRotation(q);
+  const up=car.getRotation().transformVector(new pc.Vec3(0,1,0)),right=person.getRotation().transformVector(new pc.Vec3(1,0,0)),forward=person.getRotation().transformVector(new pc.Vec3(0,0,1));
+  if(gesture===0){const head=bone('Head');if(head){const d=car.getPosition().clone().sub(head.getPosition());const angle=Math.atan2(d.dot(right),d.dot(forward))*180/Math.PI;turnBone('Spine',up,pc.math.clamp(angle,-28,28)*w);turnBone('Head',up,pc.math.clamp(angle,-55,55)*w);turnBone('Head',right,12*w);}}
+  else if(gesture===1){for(const side of ['Left','Right']){const shoulder=bone(side+'Arm');if(!shoulder)continue;const sign=side==='Left'?1:-1;const target=shoulder.getPosition().clone().add(up.clone().mulScalar(.65)).add(right.clone().mulScalar(sign*.22));aimBone(side+'Arm',side+'ForeArm',target,w);const elbow=bone(side+'ForeArm');if(elbow)aimBone(side+'ForeArm',side+'Hand',elbow.getPosition().clone().add(up.clone().mulScalar(.3)),w);}turnBone('Spine',right,-8*w);}
+  else if(gesture===2){turnBone('Head',right,22*w);turnBone('Spine',right,7*w);turnBone('RightLeg',right,12*w);turnBone('RightFoot',right,-12*w);}
+  else if(gesture===3){turnBone('Head',up,38*Math.sin(u*Math.PI*2)*w);turnBone('Spine',up,12*Math.sin(u*Math.PI*2)*w);}
+  else{turnBone('Spine',forward,5*w);turnBone('Head',forward,-3*w);}
+  });
   let lastInteraction=performance.now(),held=false;
   const wake=()=>{lastInteraction=performance.now();};
   window.addEventListener('pointerdown',()=>{held=true;wake();});
