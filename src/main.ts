@@ -9,7 +9,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.62';
+const VERSION='0.0.63';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -247,14 +247,14 @@ async function start(){
     const invCar=car.getWorldTransform().clone().invert();
     for(const mi of meshes){const n=mi.node,label=n.name+' '+(mi.material?.name??'');let parent:pc.GraphNode|null=n;let wheel=false;
       if(selected==='RB33')wheel=/^Object_(46|47|48|49|54|55|56|57|61|62|63|64)$/.test(n.name);
-      else if(selected==='SR15')wheel=/Tire1A|BrakeDiscForgedDrilled|3DWheel3A/i.test(label);
+      else if(selected==='RB34')wheel=/TNR_Rim87A|BrakeDisc_ForgedDrilled|TireBlur/i.test(label);else if(selected==='SR15')wheel=/Tire1A|BrakeDiscForgedDrilled|3DWheel3A/i.test(label);
       else {while(parent&&parent!==vehicle){if(selected==='SR14'?/^wheels_rb:3DWheel (Front|Rear) [LR]$/.test(parent.name):/^wheel$/i.test(parent.name)){wheel=true;break;}parent=parent.parent;}}
-      if(!wheel||/caliper|calliper/i.test(label))continue;
+      if(!wheel||/caliper|calliper/i.test(label))continue;if(selected==='RB34'&&(mi.aabb.halfExtents.z>.6||mi.aabb.halfExtents.x>.5))continue;
       const p=invCar.transformPoint(mi.aabb.center);const i=(p.x>0?1:0)+(p.z>0?2:0);if(!groups[i].includes(n))groups[i].push(n);
       if(selected==='RB33'?/^Object_(46|47|48|49)$/.test(n.name):/tire|tyre/i.test(label))tires[i].push(mi.aabb.clone());
     }
     if(selected==='SR14'){for(const n of groups.flat()){if(!n.parent)continue;let hub:pc.GraphNode|null=n;while(hub&&!/^wheels_rb:3DWheel (Front|Rear) [LR]$/.test(hub.name))hub=hub.parent;if(!hub)continue;const inv=n.parent.getWorldTransform().clone().invert();const center=inv.transformPoint(hub.getPosition());const worldAxis=hub.getWorldTransform().transformVector(new pc.Vec3(1,0,0)).normalize();if(worldAxis.dot(car.getRotation().transformVector(new pc.Vec3(1,0,0)))<0)worldAxis.mulScalar(-1);const axis=n.parent.getRotation().clone().invert().transformVector(worldAxis).normalize();wheelNodes.push({node:n,rest:n.getLocalRotation().clone(),position:n.getLocalPosition().clone(),center,axis,radius:.32});}}else for(let i=0;i<4;i++){const nodes=groups[i];if(!nodes.length)continue;let bb:pc.BoundingBox|undefined;for(const b of tires[i].length?tires[i]:meshes.filter(m=>nodes.includes(m.node)).map(m=>m.aabb)){if(!bb)bb=b.clone();else bb.add(b);}if(!bb)continue;
-      const radius=Math.max(.15,bb.halfExtents.y);
+      const radius=Math.max(.15,bb.halfExtents.y);if(selected==='RB34'){const pivot=new pc.Entity('RB34 axle '+i);vehicle.addChild(pivot);pivot.setPosition(bb.center);for(const n of nodes){{const pos=n.getPosition().clone(),rot=n.getRotation().clone(),scale=n.getWorldTransform().getScale();n.parent?.removeChild(n);pivot.addChild(n);n.setPosition(pos);n.setRotation(rot);const ps=pivot.getWorldTransform().getScale();n.setLocalScale(scale.x/ps.x,scale.y/ps.y,scale.z/ps.z);}}wheelNodes.push({node:pivot,rest:pivot.getLocalRotation().clone(),position:pivot.getLocalPosition().clone(),center:pivot.getLocalPosition().clone(),axis:vehicle.getRotation().clone().invert().transformVector(car.getRotation().transformVector(new pc.Vec3(1,0,0))).normalize(),radius});continue;}
       for(const n of nodes){if(!n.parent)continue;const inv=n.parent.getWorldTransform().clone().invert();const center=inv.transformPoint(bb.center);const axis=n.parent.getRotation().clone().invert().transformVector(car.getRotation().transformVector(new pc.Vec3(1,0,0))).normalize();wheelNodes.push({node:n,rest:n.getLocalRotation().clone(),position:n.getLocalPosition().clone(),center,axis,radius});}}
     person.enabled=false;car.setPosition(0,0,9.4);car.setEulerAngles(0,0,0);
     const finish=()=>{if(finished)return;finished=true;app.off('update',tick);centerShutter?.setLocalPosition(0,0,7.12);car.setPosition(0,0,0);person.enabled=true;if(seated)pose();else stand();yaw=145;pitch=5;dist=5.8;updateCamera();introActive=false;lastInteraction=performance.now();skip.remove();for(const el of ui)el.style.display=homeDisplays.get(el)??'';};
