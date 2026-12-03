@@ -9,7 +9,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.60';
+const VERSION='0.0.61';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -245,7 +245,7 @@ async function start(){
     const meshes=(vehicle.findComponents('render') as pc.RenderComponent[]).flatMap(r=>r.meshInstances);
     const groups:pc.GraphNode[][]=[[],[],[],[]];const tires:pc.BoundingBox[][]=[[],[],[],[]];
     const invCar=car.getWorldTransform().clone().invert();
-    for(const mi of meshes){const n=mi.node,label=n.name+' '+mi.material.name;let parent:pc.GraphNode|null=n;let wheel=false;
+    for(const mi of meshes){const n=mi.node,label=n.name+' '+(mi.material?.name??'');let parent:pc.GraphNode|null=n;let wheel=false;
       if(selected==='RB33')wheel=/^Object_(46|47|48|49|54|55|56|57|61|62|63|64)$/.test(n.name);
       else if(selected==='SR15')wheel=/Tire1A|BrakeDiscForgedDrilled|3DWheel3A/i.test(label);
       else {while(parent&&parent!==vehicle){if(selected==='SR14'?/^wheels_rb:3DWheel (Front|Rear) [LR]$/.test(parent.name):/^wheel$/i.test(parent.name)){wheel=true;break;}parent=parent.parent;}}
