@@ -10,7 +10,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.91';
+const VERSION='0.0.92';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -221,7 +221,7 @@ async function start(){
   const diagnostics=document.createElement('div');diagnostics.className='home-diagnostics';const ver=document.createElement('span');ver.textContent='Ver.'+VERSION;diagnostics.append(ver,document.querySelector('#fps')!);root.append(diagnostics);
   const homeAlerts=document.createElement('div');homeAlerts.className='home-alerts';root.append(homeAlerts);
   for(const label of ['MISSION','PRESENT','NEWS']){const button=document.createElement('button');button.textContent=label;button.onclick=()=>{const panel=document.createElement('div');panel.className='ta-panel';const title=document.createElement('strong');title.textContent=label+' / 準備中';const back=document.createElement('button');back.textContent='BACK';back.onclick=()=>panel.remove();panel.append(title,back);root.append(panel);};homeAlerts.append(button);}
-  function positionDiagnostics(){const r=profileButton.getBoundingClientRect();diagnostics.style.left=r.left+'px';diagnostics.style.top=(r.bottom+3)+'px';diagnostics.style.width=r.width+'px';}
+  function positionDiagnostics(){const r=profileButton.getBoundingClientRect();diagnostics.style.left=r.left+'px';diagnostics.style.top=(r.bottom+3)+'px';diagnostics.style.width=r.width+'px';root.style.setProperty('--home-menu-left',r.left+'px');root.style.setProperty('--home-menu-width',r.width+'px');root.style.setProperty('--home-menu-top',(r.bottom+20)+'px');}
   new ResizeObserver(positionDiagnostics).observe(profileButton);window.addEventListener('resize',positionDiagnostics);
   renderProfile();positionDiagnostics();profileButton.onclick=()=>{renderProfile();profilePanel.style.display='flex';};
   const ta=document.createElement('button');ta.textContent='モード選択';document.querySelector('nav')!.append(ta);
