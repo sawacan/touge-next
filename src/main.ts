@@ -9,7 +9,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.49';
+const VERSION='0.0.50';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -127,7 +127,7 @@ async function start(){
   }
   camera.camera!.clearColor=new pc.Color(0,0,0);
   camera.camera!.farClip=130;
-  const testButton=document.createElement('button');testButton.textContent='物理TEST';testButton.onclick=()=>{location.search='?physics=1';};document.querySelector('nav')!.appendChild(testButton);
+  const testButton=document.createElement('button');testButton.style.display='none';testButton.textContent='物理TEST';testButton.onclick=()=>{location.search='?physics=1';};document.querySelector('nav')!.appendChild(testButton);
   const car=new pc.Entity('R33');app.root.addChild(car);
   const seatAnchor=new pc.Entity('DriverSeat');car.addChild(seatAnchor);
   const person=new pc.Entity('Iroha');car.addChild(person);
@@ -154,19 +154,27 @@ async function start(){
   stand();ride.disabled=false;status.textContent='RB33 / 白崎いろは';
   ride.addEventListener('click',()=>{seated=!seated;if(seated){model.anim!.enabled=false;pose();ride.textContent='降車';}else{stand();ride.textContent='乗車';}});
   const garage=document.createElement('button');garage.textContent='ガレージ';garage.style.cssText='position:fixed;left:12px;bottom:12px;z-index:20';root.appendChild(garage);
-  const menu=document.createElement('div');menu.style.cssText='display:none;position:fixed;left:12px;bottom:60px;z-index:21;background:#111b2a;padding:12px;border-radius:8px';root.appendChild(menu);
-  garage.onclick=()=>{menu.style.display=menu.style.display==='none'?'flex':'none';};
-  for(const name of Object.keys(cars)){const button=document.createElement('button');button.textContent=name;menu.appendChild(button);button.onclick=async()=>{if(name===selected){menu.style.display='none';return;}garage.disabled=true;ride.disabled=true;menu.style.display='none';try{const asset=name==='RB33'?carAsset:await load(cars[name].url);const next=(asset.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity();const previous=vehicle.parent;vehicle.destroy();if(previous&&previous!==car)previous.destroy();vehicle=next;fitCar(vehicle,car,name);selected=name;
+  const menu=document.createElement('div');menu.className='garage-panel';menu.style.display='none';root.appendChild(menu);
+  garage.onclick=()=>{menu.style.display=menu.style.display==='none'?'grid':'none';};const gh=document.createElement('div');gh.className='garage-heading';gh.textContent='GARAGE / 車両選択';const gc=document.createElement('button');gc.textContent='閉じる ×';gc.onclick=()=>menu.style.display='none';gh.append(gc);menu.append(gh);
+  for(const name of Object.keys(cars)){const button=document.createElement('button');button.className='car-card';const shapes:Record<string,string>={RB33:'M8 40 L14 29 39 25 53 10 85 10 108 26 135 30 143 40',RB34:'M8 40 L13 27 38 25 52 9 85 9 105 24 135 26 143 40',SR14:'M8 40 L15 31 42 25 60 13 88 13 110 29 137 32 143 40',SR15:'M8 40 L16 34 44 27 61 11 88 12 109 28 136 34 143 40'};button.innerHTML='<svg viewBox="0 0 150 58" aria-hidden="true"><path d="'+shapes[name]+' L143 45 H8 Z" fill="#aab7c9" stroke="#e5edf8"/><circle cx="36" cy="43" r="10" fill="#18202c" stroke="#8796a9"/><circle cx="116" cy="43" r="10" fill="#18202c" stroke="#8796a9"/></svg><strong>'+name+'</strong>';menu.appendChild(button);button.onclick=async()=>{if(name===selected){menu.style.display='none';return;}garage.disabled=true;ride.disabled=true;menu.style.display='none';try{const asset=name==='RB33'?carAsset:await load(cars[name].url);const next=(asset.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity();const previous=vehicle.parent;vehicle.destroy();if(previous&&previous!==car)previous.destroy();vehicle=next;fitCar(vehicle,car,name);selected=name;
 if(name==='SR14'){const silver=mat([.82,.85,.9],.65,.88);for(const r of vehicle.findComponents('render') as pc.RenderComponent[]){r.receiveShadows=false;for(const mi of r.meshInstances){if(/M_CarPaint(?:Normal)?_Max/.test(mi.node.name))mi.material=silver;}}}
 status.textContent=name+' / 白崎いろは';if(seated)pose();else stand();}catch(e){fail(e);}finally{garage.disabled=false;ride.disabled=false;}};}
-  const ta=document.createElement('button');ta.textContent='TA';document.querySelector('nav')!.append(ta);ta.onclick=()=>{const panel=document.createElement('div');panel.className='ta-panel';const b=document.createElement('button');b.textContent='真・二ノ瀬 1.25倍 / START';b.onclick=()=>location.search='?ta='+selected+'&v='+VERSION+'&_='+Date.now();panel.append(b);const c=document.createElement('button');c.textContent='戻る';c.onclick=()=>panel.remove();panel.append(c);root.append(panel);};
+  const ta=document.createElement('button');ta.textContent='PLAY / モード選択';document.querySelector('nav')!.append(ta);
+  const mode=document.createElement('div');mode.className='mode-panel';mode.style.display='none';root.append(mode);
+  let modeOpen=false;let savedCamera=[145,5,5.8];
+  function closeMode(){modeOpen=false;mode.style.display='none';[yaw,pitch,dist]=savedCamera;updateCamera();}
+  function screen(title:string,items:[string,()=>void][],back:()=>void){mode.replaceChildren();const h=document.createElement('h2');h.textContent=title;mode.append(h);for(const [label,action] of items){const b=document.createElement('button');b.textContent=label;b.onclick=action;mode.append(b);}const b=document.createElement('button');b.textContent='戻る';b.onclick=back;mode.append(b);}
+  const unavailable=()=>screen('準備中',[['現在は未実装です',()=>{}]],showModes);
+  function course(kind:string){screen('コース選択',[['真・二ノ瀬',()=>{if(kind==='TA')screen('TIME ATTACK',[['START',()=>location.search='?ta='+selected+'&v='+VERSION+'&_='+Date.now()]],()=>course(kind));else screen('ライバル選択',[['ライバルデータ準備中',()=>{}]],()=>course(kind));}]],showModes);}
+  function showModes(){screen('SELECT MODE',[['ONLINE BATTLE',()=>screen('オンラインバトル',[['マッチング開始',()=>screen('マッチング',[['通信機能は準備中',()=>{}]],showModes)]],showModes)],['RIVAL BATTLE',()=>course('CPU')],['TIME ATTACK',()=>course('TA')]],closeMode);}
+  ta.onclick=()=>{if(modeOpen){closeMode();return;}menu.style.display='none';savedCamera=[yaw,pitch,dist];modeOpen=true;yaw=135;pitch=-3;dist=4.4;updateCamera();mode.style.display='flex';showModes();};
   const option=document.createElement('button');option.textContent='OPTION';document.querySelector('nav')!.append(option);option.onclick=()=>{const p=document.createElement('div');p.className='ta-panel';const b=document.createElement('button');b.textContent='操作配置';b.onclick=()=>{p.remove();controls(true);};p.append(b);const fx=document.createElement('button');const label=()=>fx.textContent='リアル描画: '+(localStorage.getItem('next-fx')==='off'?'OFF':'ON');label();fx.onclick=()=>{localStorage.setItem('next-fx',localStorage.getItem('next-fx')==='off'?'on':'off');label();location.reload();};p.append(fx);const buildings=document.createElement('button');buildings.textContent='周辺建物: '+(localStorage.getItem('next-buildings')==='off'?'OFF':'ON');buildings.onclick=()=>{localStorage.setItem('next-buildings',localStorage.getItem('next-buildings')==='off'?'on':'off');location.reload();};p.append(buildings);const close=document.createElement('button');close.textContent='戻る';close.onclick=()=>p.remove();p.append(close);root.append(p);};
   const refresh=document.createElement('button');refresh.textContent='更新確認';document.querySelector('nav')!.append(refresh);refresh.onclick=()=>{void checkUpdate(true);};
   const hide=document.createElement('button');hide.textContent='HIDE';document.querySelector('nav')!.appendChild(hide);
   let hidden=false;
   const ui=Array.from(root.children).filter(e=>e!==canvas&&e.id!=='error') as HTMLElement[];
   const displays=new Map<HTMLElement,string>();
-  hide.onclick=()=>{hidden=true;menu.style.display='none';for(const e of ui){displays.set(e,e.style.display);e.style.display='none';}};
+  hide.onclick=()=>{hidden=true;if(modeOpen)closeMode();menu.style.display='none';for(const e of ui){displays.set(e,e.style.display);e.style.display='none';}};
   canvas.addEventListener('pointerdown',e=>{if(!hidden)return;hidden=false;for(const el of ui)el.style.display=displays.get(el)??'';e.stopImmediatePropagation();},{capture:true});
   let yaw=145,pitch=5,dist=5.8;
   let lastInteraction=performance.now(),held=false;
@@ -176,7 +184,7 @@ status.textContent=name+' / 白崎いろは';if(seated)pose();else stand();}catc
   window.addEventListener('pointercancel',()=>{held=false;wake();});
   window.addEventListener('pointermove',()=>{if(held)wake();});
   window.addEventListener('wheel',wake);
-  app.on('update',(dt:number)=>{if(!held&&performance.now()-lastInteraction>5000){yaw+=dt*7;pitch+=(5-pitch)*Math.min(1,dt*2);updateCamera();}});
+  app.on('update',(dt:number)=>{if(!modeOpen&&!held&&performance.now()-lastInteraction>5000){yaw+=dt*7;pitch+=(5-pitch)*Math.min(1,dt*2);updateCamera();}});
   function updateCamera(){const a=yaw*Math.PI/180,b=pitch*Math.PI/180,t=new pc.Vec3(0,.8,0);const dir=new pc.Vec3(Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b));let safe=dist;if(dir.z>0)safe=Math.min(safe,6.1/dir.z);camera.setPosition(t.clone().add(dir.mulScalar(safe)));camera.lookAt(t);}
   updateCamera();
   document.querySelector('#left')!.addEventListener('click',()=>{yaw-=16;updateCamera();});
