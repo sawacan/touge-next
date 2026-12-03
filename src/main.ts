@@ -1,7 +1,7 @@
 import {characters,selectedCharacter} from './characters';
 import * as pc from 'playcanvas';
 import './style.css';
-import {cars,fitCar} from './cars';
+import {cars,fitCar,toonShade} from './cars';
 import {cinematic,realMode,animeMode,filmMode} from './fx';
 import {seatPose} from './seat';
 import {race,controls} from './ta';
@@ -10,7 +10,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.83';
+const VERSION='0.0.84';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -143,7 +143,7 @@ async function start(){
   let selected=localStorage.getItem('next-selected-car')||'RB33';if(!Object.prototype.hasOwnProperty.call(cars,selected))selected='RB33';
   let initialAsset=carAsset;try{if(selected!=='RB33')initialAsset=await load(cars[selected].url);}catch(e){console.warn('Saved car unavailable',e);selected='RB33';}
   let vehicle=(initialAsset.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity() as pc.Entity;fitCar(vehicle,car,selected);
-  if(selected==='SR14'){const silver=mat([.82,.85,.9],localStorage.getItem('next-fx')==='toon'?.08:.65,localStorage.getItem('next-fx')==='toon'?.62:.88);for(const r of vehicle.findComponents('render') as pc.RenderComponent[]){r.receiveShadows=false;for(const mi of r.meshInstances)if(/M_CarPaint(?:Normal)?_Max/.test(mi.node.name))mi.material=silver;}}
+  if(selected==='SR14'){const silver=mat([.82,.85,.9],localStorage.getItem('next-fx')==='toon'?.08:.65,localStorage.getItem('next-fx')==='toon'?.62:.88);toonShade(silver);for(const r of vehicle.findComponents('render') as pc.RenderComponent[]){r.receiveShadows=false;for(const mi of r.meshInstances)if(/M_CarPaint(?:Normal)?_Max/.test(mi.node.name))mi.material=silver;}}
   let character=selectedCharacter();let charAsset:pc.Asset;try{charAsset=await load(characters[character].url);}catch(e){console.warn('Character fallback',e);character='iroha';charAsset=await load(characters.iroha.url);localStorage.setItem('next-character','iroha');}
   const model=(charAsset.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity() as pc.Entity;fit(model,person,1.65,true);
   const clips=(charAsset.resource as {animations:pc.Asset[]}).animations as pc.Asset[];
@@ -170,7 +170,7 @@ async function start(){
   garage.onclick=()=>{if(garageOpen){closeGarage();return;}if(modeOpen)closeMode();garageOpen=true;menu.style.display='grid';choose(selected);void thumbnails();};
   for(const name of Object.keys(cars)){const button=document.createElement('button');button.className='car-card';button.dataset.name=name;const img=document.createElement('img');img.alt=name;img.dataset.car=name;const label=document.createElement('strong');label.textContent=name;button.append(label,img);cards.append(button);button.onclick=()=>choose(name);}
   confirm.onclick=async()=>{const name=pending;if(name===selected)return;confirm.disabled=true;gc.disabled=true;garage.disabled=true;ride.disabled=true;try{const asset=name==='RB33'?carAsset:await load(cars[name].url);const next=(asset.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity();const previous=vehicle.parent;vehicle.destroy();if(previous&&previous!==car)previous.destroy();vehicle=next;fitCar(vehicle,car,name);selected=name;
-  if(name==='SR14'){const silver=mat([.82,.85,.9],localStorage.getItem('next-fx')==='toon'?.08:.65,localStorage.getItem('next-fx')==='toon'?.62:.88);for(const r of vehicle.findComponents('render') as pc.RenderComponent[]){r.receiveShadows=false;for(const mi of r.meshInstances){if(/M_CarPaint(?:Normal)?_Max/.test(mi.node.name))mi.material=silver;}}}
+  if(name==='SR14'){const silver=mat([.82,.85,.9],localStorage.getItem('next-fx')==='toon'?.08:.65,localStorage.getItem('next-fx')==='toon'?.62:.88);toonShade(silver);for(const r of vehicle.findComponents('render') as pc.RenderComponent[]){r.receiveShadows=false;for(const mi of r.meshInstances){if(/M_CarPaint(?:Normal)?_Max/.test(mi.node.name))mi.material=silver;}}}
   status.textContent=name+' / '+characters[character].name;renderProfile();if(seated)pose();else stand();closeGarage();localStorage.setItem('next-selected-car',selected);startIntro();}catch(e){fail(e);}finally{garage.disabled=false;ride.disabled=false;gc.disabled=false;choose(selected);}};
   let thumbBusy=false;
   async function thumbnails(){if(thumbBusy)return;thumbBusy=true;try{
@@ -180,7 +180,7 @@ async function start(){
         const asset=name==='RB33'?carAsset:await load(cars[name].url);
         const preview=new pc.Entity('Thumbnail vehicle');app.root.addChild(preview);
         const mesh=(asset.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity();fitCar(mesh,preview,name);
-        if(name==='SR14'){const silver=mat([.82,.85,.9],localStorage.getItem('next-fx')==='toon'?.08:.65,localStorage.getItem('next-fx')==='toon'?.62:.88);for(const r of mesh.findComponents('render') as pc.RenderComponent[])for(const mi of r.meshInstances)if(/M_CarPaint(?:Normal)?_Max/.test(mi.node.name))mi.material=silver;}
+        if(name==='SR14'){const silver=mat([.82,.85,.9],localStorage.getItem('next-fx')==='toon'?.08:.65,localStorage.getItem('next-fx')==='toon'?.62:.88);toonShade(silver);for(const r of mesh.findComponents('render') as pc.RenderComponent[])for(const mi of r.meshInstances)if(/M_CarPaint(?:Normal)?_Max/.test(mi.node.name))mi.material=silver;}
         preview.setPosition(0,80,0);
         const tex=new pc.Texture(app.graphicsDevice,{width:640,height:360,format:pc.PIXELFORMAT_RGBA8,mipmaps:false});
         const target=new pc.RenderTarget({colorBuffer:tex,depth:true});
