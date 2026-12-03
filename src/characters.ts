@@ -1,2 +1,2 @@
 export const characters={iroha:{name:'白崎いろは',url:'https://raw.githubusercontent.com/sawacan/touge-next/main/Meshy_AI_model_20261202_animated_mixamo_All_animation.glb'},reina:{name:'黒瀬 怜奈',url:'https://raw.githubusercontent.com/sawacan/touge-next/main/Meshy_AI_model_20261203_animate.glb'}};
-export function selectedCharacter(){return localStorage.getItem('next-character')==='reina'?'reina':'iroha';}
+export function selectedCharacter():keyof typeof characters{return localStorage.getItem('next-character')==='reina'?'reina':'iroha';}
