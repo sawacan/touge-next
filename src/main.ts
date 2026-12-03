@@ -10,7 +10,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.88';
+const VERSION='0.0.89';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -152,14 +152,14 @@ async function start(){
   if(idle)model.anim!.assignAnimation('ArmsCrossed',idle.resource as pc.AnimTrack);
   const idleExtras=clips.filter(c=>c!==idle&&/idle|stand|breath|look.?around|arms.?cross|hair|stretch/i.test(c.name)&&!/walk|run|sit|drive|jump|dance/i.test(c.name));
   for(const [i,c] of idleExtras.entries())model.anim!.assignAnimation('IdleExtra'+i,c.resource as pc.AnimTrack);
-  let idleWait=15+Math.random()*25,idleRemaining=0;
+  let idleWait=8+Math.random()*12,idleRemaining=0;
   const rest=new Map<pc.GraphNode,pc.Quat>();
   function capture(n:pc.GraphNode){rest.set(n,n.getLocalRotation().clone());for(const c of n.children)capture(c);}
   capture(model);
   let gesture=-1,gestureTime=0;const gestureBase=new Map<pc.GraphNode,pc.Quat>();let basePersonY=0;
   let seated=false;
   function pose(){seatPose(car,seatAnchor,person,model,selected,rest);}
-  function stand(){gesture=-1;gestureBase.clear();idleWait=15+Math.random()*25;idleRemaining=0;person.reparent(car);for(const [n,q] of rest)n.setLocalRotation(q);const b=bounds(vehicle);person.setLocalPosition((b?.halfExtents.x??.9)+.65,0,selected==='SR14'?-.20:-.15);person.setLocalEulerAngles(0,160,0);model.anim!.enabled=true;if(idle)model.anim!.baseLayer?.play('ArmsCrossed');}
+  function stand(){gesture=-1;gestureBase.clear();idleWait=8+Math.random()*12;idleRemaining=0;person.reparent(car);for(const [n,q] of rest)n.setLocalRotation(q);const b=bounds(vehicle);person.setLocalPosition((b?.halfExtents.x??.9)+.65,0,selected==='SR14'?-.20:-.15);person.setLocalEulerAngles(0,160,0);model.anim!.enabled=true;if(idle)model.anim!.baseLayer?.play('ArmsCrossed');}
   stand();ride.disabled=false;status.textContent=selected+' / '+characters[character].name;
   ride.addEventListener('click',()=>{seated=!seated;if(seated){gesture=-1;gestureBase.clear();model.anim!.enabled=false;pose();ride.textContent='降車';}else{stand();ride.textContent='乗車';}});
   const garage=document.createElement('button');garage.textContent='ガレージ';garage.style.cssText='position:fixed;left:12px;bottom:12px;z-index:20';root.appendChild(garage);
@@ -264,7 +264,7 @@ async function start(){
   let yaw=145,pitch=5,dist=5.8;let introActive=false;
 
   const bone=(name:string)=>model.findByName('mixamorig:'+name)??model.findByName('mixamorig'+name);
-  function finishGesture(){if(gesture<0)return;for(const [n,q] of gestureBase)n.setLocalRotation(q);gestureBase.clear();gesture=-1;person.setLocalPosition(person.getLocalPosition().x,basePersonY,person.getLocalPosition().z);if(!seated){model.anim!.enabled=true;if(idle)model.anim!.baseLayer?.play('ArmsCrossed');}idleWait=15+Math.random()*25;}
+  function finishGesture(){if(gesture<0)return;for(const [n,q] of gestureBase)n.setLocalRotation(q);gestureBase.clear();gesture=-1;person.setLocalPosition(person.getLocalPosition().x,basePersonY,person.getLocalPosition().z);if(!seated){model.anim!.enabled=true;if(idle)model.anim!.baseLayer?.play('ArmsCrossed');}idleWait=8+Math.random()*12;}
   function turnBone(name:string,axis:pc.Vec3,angle:number){const n=bone(name);if(!n)return;const q=new pc.Quat().setFromAxisAngle(axis,angle);n.setRotation(q.mul(n.getRotation().clone()));}
   function aimBone(name:string,child:string,target:pc.Vec3,w:number){const n=bone(name),c=bone(child);if(!n||!c)return;const a=c.getPosition().clone().sub(n.getPosition()).normalize(),b=target.clone().sub(n.getPosition()).normalize();const axis=new pc.Vec3().cross(a,b);if(axis.lengthSq()<1e-8)return;turnBone(name,axis.normalize(),Math.acos(pc.math.clamp(a.dot(b),-1,1))*180/Math.PI*w);}
   app.on('update',(dt:number)=>{if(seated||introActive||modeOpen||garageOpen||!person.enabled){if(gesture>=0&&!seated&&!introActive)finishGesture();return;}if(gesture<0){idleWait-=dt;if(idleWait>0)return;gesture=Math.floor(Math.random()*5);gestureTime=0;gestureBase.clear();for(const n of rest.keys())gestureBase.set(n,n.getLocalRotation().clone());basePersonY=person.getLocalPosition().y;model.anim!.enabled=false;}
