@@ -1,4 +1,5 @@
 import * as pc from 'playcanvas';
+export function animeMode(){return localStorage.getItem('next-fx')==='anime';}
 export function realMode(){return localStorage.getItem('next-fx')!=='off';}
 export function cinematic(app:pc.Application,camera:pc.Entity,race:boolean){
  if(!realMode())return;
@@ -6,8 +7,9 @@ export function cinematic(app:pc.Application,camera:pc.Entity,race:boolean){
  const frame=new pc.CameraFrame(app,camera.camera!);
  frame.rendering.toneMapping=pc.TONEMAP_ACES;
  frame.rendering.renderTargetScale=1;
- frame.bloom.intensity=.035;
- frame.ssao.type=pc.SSAOTYPE_COMBINE;
+ frame.bloom.intensity=animeMode()?.022:.035;
+ frame.ssao.type=animeMode()?pc.SSAOTYPE_NONE:pc.SSAOTYPE_COMBINE;
+ if(animeMode()){frame.rendering.samples=4;frame.grading.enabled=true;frame.grading.saturation=1.22;frame.grading.contrast=1.18;}
  frame.update();
  }catch(e){console.warn('Cinematic fallback',e);}
 }
