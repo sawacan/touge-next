@@ -9,7 +9,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.64';
+const VERSION='0.0.65';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -193,13 +193,13 @@ async function start(){
   }finally{thumbBusy=false;}}
   const ta=document.createElement('button');ta.textContent='PLAY / モード選択';document.querySelector('nav')!.append(ta);
   const mode=document.createElement('div');mode.className='mode-panel';mode.style.display='none';root.append(mode);
-  let modeOpen=false;let savedCamera=[145,5,5.8];
-  function closeMode(){modeOpen=false;mode.style.display='none';[yaw,pitch,dist]=savedCamera;updateCamera();}
-  function screen(title:string,items:[string,()=>void][],back:()=>void){mode.replaceChildren();const h=document.createElement('h2');h.textContent=title;mode.append(h);for(const [label,action] of items){const b=document.createElement('button');b.textContent=label;b.onclick=action;mode.append(b);}const b=document.createElement('button');b.textContent='戻る';b.onclick=back;mode.append(b);}
+  let modeOpen=false;let savedCamera=[145,5,5.8];let cameraMotion=0;let branchPath:string[]=[];
+  function closeMode(){if(!modeOpen)return;modeOpen=false;mode.style.display='none';[yaw,pitch,dist]=savedCamera;moveModeCamera();}
+  function screen(title:string,items:[string,()=>void][],back:()=>void){mode.replaceChildren();const trail=document.createElement('div');trail.className='mode-trail';trail.textContent=['PLAY',...branchPath].join('  /  ');mode.append(trail);const h=document.createElement('h2');h.textContent=title;mode.append(h);const tree=document.createElement('div');tree.className='mode-tree';mode.append(tree);for(const [label,action] of items){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{branchPath.push(label);action();};tree.append(b);}const b=document.createElement('button');b.textContent='戻る';b.onclick=()=>{branchPath.pop();back();};b.className='mode-back';mode.append(b);}
   const unavailable=()=>screen('準備中',[['現在は未実装です',()=>{}]],showModes);
   function course(kind:string){screen('コース選択',[['真・二ノ瀬',()=>{if(kind==='TA')screen('TIME ATTACK',[['START',()=>location.search='?ta='+selected+'&v='+VERSION+'&_='+Date.now()]],()=>course(kind));else screen('ライバル選択',[['ライバルデータ準備中',()=>{}]],()=>course(kind));}]],showModes);}
-  function showModes(){screen('SELECT MODE',[['ONLINE BATTLE',()=>screen('オンラインバトル',[['マッチング開始',()=>screen('マッチング',[['通信機能は準備中',()=>{}]],showModes)]],showModes)],['RIVAL BATTLE',()=>course('CPU')],['TIME ATTACK',()=>course('TA')]],closeMode);}
-  ta.onclick=()=>{if(modeOpen){closeMode();return;}closeGarage();savedCamera=[yaw,pitch,dist];modeOpen=true;yaw=145;pitch=-7;dist=2.65;updateCamera();mode.style.display='flex';showModes();};
+  function showModes(){branchPath=[];screen('SELECT MODE',[['ONLINE BATTLE',()=>screen('オンラインバトル',[['マッチング開始',()=>screen('マッチング',[['通信機能は準備中',()=>{}]],showModes)]],showModes)],['RIVAL BATTLE',()=>course('CPU')],['TIME ATTACK',()=>course('TA')]],closeMode);}
+  ta.onclick=()=>{if(modeOpen){closeMode();return;}closeGarage();savedCamera=[yaw,pitch,dist];modeOpen=true;yaw=145;pitch=-7;dist=2.65;moveModeCamera();mode.style.display='flex';showModes();};
   const option=document.createElement('button');option.textContent='OPTION';document.querySelector('nav')!.append(option);option.onclick=()=>{const p=document.createElement('div');p.className='ta-panel';const b=document.createElement('button');b.textContent='操作配置';b.onclick=()=>{p.remove();controls(true);};p.append(b);const fxGroup=document.createElement('div');fxGroup.style.cssText='display:flex;gap:5px;align-items:center;flex-wrap:wrap';const fxTitle=document.createElement('span');fxTitle.textContent='描画方式';fxGroup.append(fxTitle);for(const [value,title] of [['off','OFF'],['on','リアル'],['anime','アニメ調']]){const fx=document.createElement('button');fx.textContent=title;const active=value==='anime'?animeMode():value==='off'?!realMode():realMode()&&!animeMode();fx.setAttribute('aria-pressed',String(active));if(active)fx.style.borderColor='#f86c3b';fx.onclick=()=>{localStorage.setItem('next-fx',value);location.reload();};fxGroup.append(fx);}p.append(fxGroup);const buildings=document.createElement('button');buildings.textContent='周辺建物: '+(localStorage.getItem('next-buildings')==='off'?'OFF':'ON');buildings.onclick=()=>{localStorage.setItem('next-buildings',localStorage.getItem('next-buildings')==='off'?'on':'off');location.reload();};p.append(buildings);const close=document.createElement('button');close.textContent='戻る';close.onclick=()=>p.remove();p.append(close);root.append(p);};
   const refresh=document.createElement('button');refresh.textContent='更新確認';document.querySelector('nav')!.append(refresh);refresh.onclick=()=>{void checkUpdate(true);};
   const hide=document.createElement('button');hide.textContent='HIDE';document.querySelector('nav')!.appendChild(hide);
@@ -216,7 +216,8 @@ async function start(){
   window.addEventListener('pointercancel',()=>{held=false;wake();});
   window.addEventListener('pointermove',()=>{if(held)wake();});
   window.addEventListener('wheel',wake);
-  app.on('update',(dt:number)=>{if(!introActive&&!modeOpen&&!held&&performance.now()-lastInteraction>5000){yaw+=dt*7;pitch+=(5-pitch)*Math.min(1,dt*2);updateCamera();}});
+  app.on('update',(dt:number)=>{if(!introActive&&!cameraMotion&&!modeOpen&&!held&&performance.now()-lastInteraction>5000){yaw+=dt*7;pitch+=(5-pitch)*Math.min(1,dt*2);updateCamera();}});
+  function moveModeCamera(){const from=camera.getPosition().clone(),rot=camera.getRotation().clone();updateCamera();const to=camera.getPosition().clone(),endRot=camera.getRotation().clone();camera.setPosition(from);camera.setRotation(rot);const token=++cameraMotion;let time=0;const tick=(dt:number)=>{if(cameraMotion!==token){app.off('update',tick);return;}time+=dt;const x=Math.min(1,time/.85),p=x*x*(3-2*x);camera.setPosition(new pc.Vec3().lerp(from,to,p));camera.setRotation(new pc.Quat().slerp(rot,endRot,p));if(x===1){app.off('update',tick);cameraMotion=0;lastInteraction=performance.now();}};app.on('update',tick);}
   function updateCamera(){const a=yaw*Math.PI/180,b=pitch*Math.PI/180,t=new pc.Vec3(modeOpen?.35:0,modeOpen?.58:.8,modeOpen?-.65:0);const dir=new pc.Vec3(Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b));let safe=dist;if(dir.z>0)safe=Math.min(safe,6.1/dir.z);camera.setPosition(t.clone().add(dir.mulScalar(safe)));camera.lookAt(t);}
   updateCamera();
   document.querySelector('#left')!.addEventListener('click',()=>{yaw-=16;updateCamera();});
@@ -238,9 +239,9 @@ async function start(){
   // Title and one-shot garage arrival cinematic.
   const title=document.createElement('div');title.className='title-screen';title.innerHTML='<div class="title-mark">TOUGE <em>NEXT</em><small>THE NEXT STAGE OF TOUGE BATTLE</small></div><button class="title-start">PRESS START</button><small class="title-version">VER. '+VERSION+'</small>';root.append(title);
   const homeDisplays=new Map<HTMLElement,string>();for(const el of ui){homeDisplays.set(el,el.style.display);el.style.display='none';}
-  introActive=true;camera.setPosition(-7,2.1,-8);camera.lookAt(0,.8,2);
+  introActive=true;car.enabled=false;camera.setPosition(-7,2.1,-8);camera.lookAt(0,.8,2);
   const smooth=(v:number)=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v);};
-  const startIntro=()=>{if(introActive&&!title.isConnected)return;title.remove();introActive=true;for(const el of ui){if(el.style.display!=='none'||!homeDisplays.has(el))homeDisplays.set(el,el.style.display);el.style.display='none';}homeDisplays.set(menu,'none');homeDisplays.set(mode,'none');const skip=document.createElement('button');skip.className='intro-skip';skip.textContent='SKIP »';root.append(skip);
+  const startIntro=()=>{if(introActive&&!title.isConnected)return;title.remove();car.enabled=true;introActive=true;for(const el of ui){if(el.style.display!=='none'||!homeDisplays.has(el))homeDisplays.set(el,el.style.display);el.style.display='none';}homeDisplays.set(menu,'none');homeDisplays.set(mode,'none');const skip=document.createElement('button');skip.className='intro-skip';skip.textContent='SKIP »';root.append(skip);
     let elapsed=0,finished=false;const wheelNodes:{node:pc.GraphNode,rest:pc.Quat,position:pc.Vec3,center:pc.Vec3,axis:pc.Vec3,radius:number}[]=[];
     const meshes=(vehicle.findComponents('render') as pc.RenderComponent[]).flatMap(r=>r.meshInstances);
     const groups:pc.GraphNode[][]=[[],[],[],[]];const tires:pc.BoundingBox[][]=[[],[],[],[]];
