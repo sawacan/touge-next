@@ -11,7 +11,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.1.24';
+const VERSION='0.1.25';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -188,6 +188,7 @@ async function start(){
         const preview=new pc.Entity('Thumbnail vehicle');app.root.addChild(preview);
         const mesh=(asset.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity();fitCar(mesh,preview,name);
         if(name==='SR14'){const silver=mat([.82,.85,.9],localStorage.getItem('next-fx')==='toon'?.08:.65,localStorage.getItem('next-fx')==='toon'?.62:.88);toonShade(silver);for(const r of mesh.findComponents('render') as pc.RenderComponent[])for(const mi of r.meshInstances)if(/M_CarPaint(?:Normal)?_Max/.test(mi.node.name))mi.material=silver;}
+        const thumbMaterials=new Map<pc.Material,pc.Material>();for(const r of mesh.findComponents('render') as pc.RenderComponent[])for(const mi of r.meshInstances){const src=mi.material;let copy=thumbMaterials.get(src);if(!copy){copy=src.clone();thumbMaterials.set(src,copy);}mi.material=copy;}
         preview.setPosition(0,80,0);
         const tex=new pc.Texture(app.graphicsDevice,{width:640,height:360,format:pc.PIXELFORMAT_RGBA8,mipmaps:false});
         const target=new pc.RenderTarget({colorBuffer:tex,depth:true});
@@ -195,7 +196,7 @@ async function start(){
         const studio=new pc.Entity('Thumbnail studio light');studio.addComponent('light',{type:'omni',color:new pc.Color(.92,.95,1),intensity:3.5,range:12,castShadows:false});app.root.addChild(studio);studio.setPosition(-3,83,-4);const rim=new pc.Entity('Thumbnail fill');rim.addComponent('light',{type:'omni',color:new pc.Color(1,.91,.8),intensity:2,range:10,castShadows:false});app.root.addChild(rim);rim.setPosition(3,82,2);try{await applyCustom(app,mesh,preview,config,name);await new Promise<void>(resolve=>app.once('postrender',()=>resolve()));
           const device=app.graphicsDevice as pc.WebglGraphicsDevice;const pixels=new Uint8Array(640*360*4);device.setRenderTarget(target);device.updateBegin();device.readPixels(0,0,640,360,pixels);device.updateEnd();device.setRenderTarget(null);
           const c=document.createElement('canvas');c.width=640;c.height=360;const ctx=c.getContext('2d')!;const data=ctx.createImageData(640,360);for(let y=0;y<360;y++)data.data.set(pixels.subarray((359-y)*2560,(360-y)*2560),y*2560);ctx.putImageData(data,0,0);img.src=c.toDataURL('image/png');img.dataset.customSignature=signature;
-        }finally{studio.destroy();rim.destroy();cam.destroy();preview.destroy();target.destroy();tex.destroy();}
+        }finally{studio.destroy();rim.destroy();cam.destroy();preview.destroy();for(const mat of thumbMaterials.values())mat.destroy();target.destroy();tex.destroy();}
       }catch(e){console.warn('Thumbnail failed',name,e);}
     }
   }finally{thumbBusy=false;}}
