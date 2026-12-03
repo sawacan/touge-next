@@ -23,7 +23,7 @@ async function wheels(app:pc.Application,vehicle:pc.Entity,car:pc.Entity,name:st
  donorRoot.destroy();
 }
 export async function applyCustom(app:pc.Application,vehicle:pc.Entity,car:pc.Entity,data:Custom,name?:string){
- if(name)void wheels(app,vehicle,car,name,data.wheel||'stock');
+ if(name)await wheels(app,vehicle,car,name,data.wheel||'stock');
  const token=(generations.get(vehicle)||0)+1;generations.set(vehicle,token);
  for(const child of [...car.children])if(child.name==='Custom decal layer')child.destroy();
  const all=(vehicle.findComponents('render') as pc.RenderComponent[]).flatMap(r=>r.meshInstances);const meshes=all.filter(paint);const surfaces=meshes.length?meshes:all.filter(mi=>mi.material instanceof pc.StandardMaterial&&!/glass|window|wheel|rim|tire|tyre|lamp|light|interior|brake/i.test(mi.material.name+' '+mi.node.name));
