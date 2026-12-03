@@ -1,7 +1,7 @@
 import * as pc from 'playcanvas';
 import './style.css';
 import {cars,fitCar} from './cars';
-import {cinematic,realMode,animeMode} from './fx';
+import {cinematic,realMode,animeMode,filmMode} from './fx';
 import {seatPose} from './seat';
 import {race,controls} from './ta';
 document.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('selectstart',e=>e.preventDefault());document.addEventListener('dragstart',e=>e.preventDefault());document.addEventListener('selectionchange',()=>{const s=window.getSelection();if(s&&!s.isCollapsed)s.removeAllRanges();});
@@ -9,7 +9,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.78';
+const VERSION='0.0.79';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -30,11 +30,11 @@ async function start(){
   app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);app.setCanvasResolution(pc.RESOLUTION_AUTO);
   app.graphicsDevice.maxPixelRatio=Math.min(window.devicePixelRatio||1,2);
   app.start();
-  app.scene.ambientLight=new pc.Color(.39,.43,.52);
-  app.scene.exposure=animeMode()?1.12:1.3;if(localStorage.getItem('next-fx')!=='off'){app.scene.fog.type=pc.FOG_EXP2;app.scene.fog.color=new pc.Color(.075,.09,.13);app.scene.fog.density=.0025;}
+  app.scene.ambientLight=filmMode()?new pc.Color(.34,.28,.21):new pc.Color(.39,.43,.52);
+  app.scene.exposure=filmMode()?1.15:animeMode()?1.12:1.3;if(localStorage.getItem('next-fx')!=='off'){app.scene.fog.type=pc.FOG_EXP2;app.scene.fog.color=new pc.Color(.075,.09,.13);app.scene.fog.density=.0025;}
   const camera=new pc.Entity('garage-camera');
   camera.addComponent('camera',{clearColor:new pc.Color(.018,.025,.043),fov:51,nearClip:.1,farClip:130});app.root.addChild(camera);if(localStorage.getItem('next-fx')!=='off')camera.camera!.toneMapping=pc.TONEMAP_ACES;
-  const sun=new pc.Entity('key-light');sun.addComponent('light',{type:'directional',intensity:2,castShadows:true,shadowResolution:2048,shadowBias:.2,normalOffsetBias:.05,shadowDistance:18,color:new pc.Color(.94,.95,1)});sun.setEulerAngles(50,30,0);app.root.addChild(sun);
+  const sun=new pc.Entity('key-light');sun.addComponent('light',{type:'directional',intensity:2,castShadows:true,shadowResolution:2048,shadowBias:.2,normalOffsetBias:.05,shadowDistance:18,color:filmMode()?new pc.Color(1,.78,.52):new pc.Color(.94,.95,1)});sun.setEulerAngles(50,30,0);app.root.addChild(sun);
   if(realMode()&&!physicsTest){sun.light!.intensity=animeMode()?(raceName?1.05:1.65):(raceName?.65:1.25);sun.light!.shadowDistance=raceName?55:24;cinematic(app,camera,!!raceName);}
   const fill=new pc.Entity('fill-light');fill.addComponent('light',{type:'omni',intensity:animeMode()?.18:realMode()?.30:.85,range:10,color:new pc.Color(1,.4,.19)});fill.setPosition(-3,3,1);app.root.addChild(fill);
   function mat(rgb:[number,number,number],metal=.3,gloss=.7){const m=new pc.StandardMaterial();m.diffuse=new pc.Color(...rgb);m.useMetalness=true;m.metalness=metal;m.gloss=gloss;m.update();return m;}
@@ -72,7 +72,7 @@ async function start(){
     for(let y=.12;y<3.5;y+=.19)box('shutter seam',[0,y,-.105],[5.05,.025,.045],trim,door);
     box('shutter header',[x,3.55,6.91],[5.3,.22,.38],trim);
     box('canopy light',[x,3.66,6.54],[1.5,.10,.18],lampMat);
-    const l=new pc.Entity('Workshop exterior light');l.addComponent('light',{type:'omni',color:new pc.Color(.76,.85,1),intensity:1.4,range:8});l.setPosition(x,3.35,6.1);app.root.addChild(l);
+    const l=new pc.Entity('Workshop exterior light');l.addComponent('light',{type:'omni',color:filmMode()?new pc.Color(1,.72,.39):new pc.Color(.76,.85,1),intensity:1.4,range:8});l.setPosition(x,3.35,6.1);app.root.addChild(l);
   }
   box('canopy',[0,3.85,6.15],[18.2,.22,1.9],trim);
   for(const x of [-8.5,8.5]){box('side window',[x,3.95,7],[.55,.48,.12],windowMat);}
@@ -223,7 +223,7 @@ async function start(){
   function course(kind:string){screen('コース選択',[['真・二ノ瀬',()=>{if(kind==='TA')screen('TIME ATTACK',[['START',()=>location.search='?ta='+selected+'&v='+VERSION+'&_='+Date.now()]],()=>course(kind));else screen('ライバル選択',[['ライバルデータ準備中',()=>{}]],()=>course(kind));}]],showModes);}
   function showModes(){branchPath=[];screen('SELECT MODE',[['ONLINE BATTLE',()=>screen('オンラインバトル',[['マッチング開始',()=>screen('マッチング',[['通信機能は準備中',()=>{}]],showModes)]],showModes)],['RIVAL BATTLE',()=>course('CPU')],['TIME ATTACK',()=>course('TA')]],closeMode);}
   ta.onclick=()=>{if(modeOpen){closeMode();return;}closeGarage();savedCamera=[yaw,pitch,dist];modeOpen=true;modeHome(false);yaw=145;pitch=-7;dist=2.65;moveModeCamera();mode.style.display='flex';showModes();};
-  const option=document.createElement('button');option.textContent='OPTION';document.querySelector('nav')!.append(option);option.onclick=()=>{const p=document.createElement('div');p.className='ta-panel';const b=document.createElement('button');b.textContent='操作配置';b.onclick=()=>{p.remove();controls(true);};p.append(b);const fxGroup=document.createElement('div');fxGroup.style.cssText='display:flex;gap:5px;align-items:center;flex-wrap:wrap';const fxTitle=document.createElement('span');fxTitle.textContent='描画方式';fxGroup.append(fxTitle);for(const [value,title] of [['off','OFF'],['on','リアル'],['anime','アニメ調']]){const fx=document.createElement('button');fx.textContent=title;const active=value==='anime'?animeMode():value==='off'?!realMode():realMode()&&!animeMode();fx.setAttribute('aria-pressed',String(active));if(active)fx.style.borderColor='#f86c3b';fx.onclick=()=>{localStorage.setItem('next-fx',value);location.reload();};fxGroup.append(fx);}p.append(fxGroup);const buildings=document.createElement('button');buildings.textContent='周辺建物: '+(localStorage.getItem('next-buildings')==='off'?'OFF':'ON');buildings.onclick=()=>{localStorage.setItem('next-buildings',localStorage.getItem('next-buildings')==='off'?'on':'off');location.reload();};p.append(buildings);const close=document.createElement('button');close.textContent='戻る';close.onclick=()=>p.remove();p.append(close);root.append(p);};
+  const option=document.createElement('button');option.textContent='OPTION';document.querySelector('nav')!.append(option);option.onclick=()=>{const p=document.createElement('div');p.className='ta-panel';const b=document.createElement('button');b.textContent='操作配置';b.onclick=()=>{p.remove();controls(true);};p.append(b);const fxGroup=document.createElement('div');fxGroup.style.cssText='display:flex;gap:5px;align-items:center;flex-wrap:wrap';const fxTitle=document.createElement('span');fxTitle.textContent='描画方式';fxGroup.append(fxTitle);for(const [value,title] of [['off','OFF'],['on','リアル'],['anime','アニメ調'],['film','CINEMATIC']]){const fx=document.createElement('button');fx.textContent=title;const active=value===(localStorage.getItem('next-fx')??'on');fx.setAttribute('aria-pressed',String(active));if(active)fx.style.borderColor='#f86c3b';fx.onclick=()=>{localStorage.setItem('next-fx',value);location.reload();};fxGroup.append(fx);}p.append(fxGroup);const buildings=document.createElement('button');buildings.textContent='周辺建物: '+(localStorage.getItem('next-buildings')==='off'?'OFF':'ON');buildings.onclick=()=>{localStorage.setItem('next-buildings',localStorage.getItem('next-buildings')==='off'?'on':'off');location.reload();};p.append(buildings);const close=document.createElement('button');close.textContent='戻る';close.onclick=()=>p.remove();p.append(close);root.append(p);};
   const refresh=document.createElement('button');refresh.textContent='更新確認';document.querySelector('nav')!.append(refresh);refresh.onclick=()=>{void checkUpdate(true);};
   const hide=document.createElement('button');hide.textContent='HIDE';document.querySelector('nav')!.appendChild(hide);
   let hidden=false;
