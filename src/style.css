@@ -81,3 +81,5 @@ nav.home-nav{position:fixed;left:var(--home-menu-left,max(20px,env(safe-area-ins
 .garage-actions{display:flex;gap:10px;grid-column:1/-1;}.garage-actions button{flex:1;position:static;width:auto;min-width:0;}
 
 .garage-actions{width:min(100%,520px);margin:0 auto 8px;align-items:stretch;gap:10px}.garage-actions .garage-confirm{flex:1 1 0;min-width:0;margin:0;min-height:44px;padding:10px 16px;font-size:14px;font-weight:900;font-style:italic;letter-spacing:.07em;border-radius:1px;background:linear-gradient(110deg,#243247e8,#101721b8);border:1px solid #78889b88;border-left:3px solid #f86c3b;text-align:center;box-sizing:border-box}.garage-actions .garage-confirm:disabled{opacity:.55}
+
+.custom-editor button.custom-reset{display:block;width:100%;margin:10px 0;color:#fff;background:#263344;border:1px solid #728095;padding:10px;min-height:36px;}.custom-editor button.custom-back{display:block;margin-top:8px;width:100%;min-height:32px;padding:6px 10px;background:transparent;border:1px solid #657386;color:#cbd5e1;text-align:center;font-size:12px;}.custom-editor .custom-tabs:empty{display:none;}
