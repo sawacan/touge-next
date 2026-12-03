@@ -43,3 +43,10 @@ body:has(.ta-controls) nav.race-utility{position:fixed;left:auto;right:max(8px,e
 #app>button.profile-hud{background:linear-gradient(115deg,#10151bd9,#080b10b8 65%,#202a35a8);border:1px solid #7b879477;border-left:3px solid #f86c3b;border-radius:0;clip-path:polygon(4% 0,100% 0,96% 80%,91% 100%,0 100%);padding:4px 15px 4px 9px;gap:8px;box-shadow:none;min-width:0;text-align:left}.profile-badge{width:35px;height:35px;filter:none;border-right:1px solid #77839155;padding-right:5px}.profile-hud strong{font-style:italic;font-size:12px;letter-spacing:.06em}.profile-hud small{color:#f29456!important;font-style:italic;letter-spacing:.09em;font-size:8px}.profile-vehicle{color:#a4afbc;border-top:1px solid #77839144;font-style:italic;font-size:8px;letter-spacing:.06em}
 
 .character-page{position:fixed;inset:0;z-index:100;background:#080d16f5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;color:#e4e9f0}.character-page h2{font-style:italic;letter-spacing:.12em;font-size:18px}.character-list{display:flex;gap:12px}.character-choice{min-width:130px;padding:25px 15px;background:#182330;border:1px solid #667585;font-weight:800;font-style:italic}.character-choice.chosen{border-left:4px solid #f86c3b;background:#293546}.character-page>button{min-width:140px;padding:8px;font-style:italic}.character-page>button:disabled{opacity:.4}
+
+/* Home service shortcuts and diagnostics */
+#app:has(.home-diagnostics)>header span{visibility:hidden}
+.home-diagnostics{position:fixed;z-index:20;display:flex;justify-content:space-between;gap:8px;font-size:8px;letter-spacing:.06em;color:#aebbd1;pointer-events:none;text-shadow:0 1px 3px #000}
+.home-diagnostics #fps{position:static;font-size:inherit;letter-spacing:inherit}
+.home-alerts{position:fixed;top:12px;right:max(12px,env(safe-area-inset-right));display:flex;gap:5px;z-index:20}
+.home-alerts button{position:static;transform:none;min-height:26px;padding:5px 9px;border-radius:0;border:1px solid #7b879477;border-left:2px solid #f86c3b;background:#10151bc9;color:#e2e8f0;font-size:9px;font-weight:700;letter-spacing:.06em}

@@ -10,7 +10,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.0.90';
+const VERSION='0.0.91';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -218,10 +218,15 @@ async function start(){
     (profilePanel.querySelector('.profile-close') as HTMLButtonElement).onclick=()=>{profilePanel.style.display='none';};
     (profilePanel.querySelector('.profile-edit') as HTMLButtonElement).onclick=()=>{const next=prompt('プレイヤー名（16文字まで）',profile.name);if(next?.trim()){profile.name=next.trim().slice(0,16);saveProfile();renderProfile();}};
   }
-  renderProfile();profileButton.onclick=()=>{renderProfile();profilePanel.style.display='flex';};
+  const diagnostics=document.createElement('div');diagnostics.className='home-diagnostics';const ver=document.createElement('span');ver.textContent='Ver.'+VERSION;diagnostics.append(ver,document.querySelector('#fps')!);root.append(diagnostics);
+  const homeAlerts=document.createElement('div');homeAlerts.className='home-alerts';root.append(homeAlerts);
+  for(const label of ['MISSION','PRESENT','NEWS']){const button=document.createElement('button');button.textContent=label;button.onclick=()=>{const panel=document.createElement('div');panel.className='ta-panel';const title=document.createElement('strong');title.textContent=label+' / 準備中';const back=document.createElement('button');back.textContent='BACK';back.onclick=()=>panel.remove();panel.append(title,back);root.append(panel);};homeAlerts.append(button);}
+  function positionDiagnostics(){const r=profileButton.getBoundingClientRect();diagnostics.style.left=r.left+'px';diagnostics.style.top=(r.bottom+3)+'px';diagnostics.style.width=r.width+'px';}
+  new ResizeObserver(positionDiagnostics).observe(profileButton);window.addEventListener('resize',positionDiagnostics);
+  renderProfile();positionDiagnostics();profileButton.onclick=()=>{renderProfile();profilePanel.style.display='flex';};
   const ta=document.createElement('button');ta.textContent='モード選択';document.querySelector('nav')!.append(ta);
   const mode=document.createElement('div');mode.className='mode-panel';mode.style.display='none';root.append(mode);
-  let modeOpen=false;let savedCamera=[145,5,5.8];let cameraMotion=0;let branchPath:string[]=[];const modeDisplays=new Map<HTMLElement,string>();function modeHome(show:boolean){for(const el of [document.querySelector('nav') as HTMLElement,garage,status as HTMLElement,profileButton,utility]){if(!el)continue;if(show){el.style.display=modeDisplays.get(el)??'';}else{modeDisplays.set(el,el.style.display);el.style.display='none';}}}
+  let modeOpen=false;let savedCamera=[145,5,5.8];let cameraMotion=0;let branchPath:string[]=[];const modeDisplays=new Map<HTMLElement,string>();function modeHome(show:boolean){for(const el of [document.querySelector('nav') as HTMLElement,garage,status as HTMLElement,profileButton,utility,diagnostics,homeAlerts]){if(!el)continue;if(show){el.style.display=modeDisplays.get(el)??'';}else{modeDisplays.set(el,el.style.display);el.style.display='none';}}}
   function closeMode(){if(!modeOpen)return;modeOpen=false;mode.style.display='none';modeHome(true);[yaw,pitch,dist]=savedCamera;moveModeCamera();}
   function screen(title:string,items:[string,()=>void][],back:()=>void){mode.replaceChildren();const trail=document.createElement('div');trail.className='mode-trail';trail.textContent=['PLAY',...branchPath].join('  /  ');mode.append(trail);const h=document.createElement('h2');h.textContent=title;mode.append(h);const tree=document.createElement('div');tree.className='mode-tree';mode.append(tree);for(const [label,action] of items){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{branchPath.push(label);action();};tree.append(b);}const b=document.createElement('button');b.textContent='戻る';b.onclick=()=>{branchPath.pop();back();};b.className='mode-back';mode.append(b);}
   const unavailable=()=>screen('準備中',[['現在は未実装です',()=>{}]],showModes);
