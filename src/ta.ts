@@ -119,7 +119,7 @@ if(!waiting&&!hand&&shiftLeft===0&&shiftCooldown===0){
  else if(gear>0&&motorOmega*30/Math.PI<(throttle?3900:2100)&&rpm<(throttle?3900:2100)&&roadRpm*ratios[gear-1]*finalDrive<7400){gear--;shiftLeft=.16;shiftCooldown=.65;}
 }
 const ratio=ratios[gear]*finalDrive,curve=[[900,180],[2000,260],[3000,380],[4000,500],[5000,540],[6000,530],[7000,501.68],[7800,440],[8200,390]];
-const steps=Math.max(1,Math.ceil(dt/.001)),h=dt/steps,rad=tireRadius,I=2.5;
+const steps=Math.max(1,Math.ceil(dt/.001)),h=dt/steps,rad=tireRadius,I=2.0;
 for(let sub=0;sub<steps;sub++){
  const rpm=motorOmega*30/Math.PI;let torque=curve[0][1];
  for(let j=1;j<curve.length;j++){const [a,b]=curve[j-1],[c,d]=curve[j];if(rpm>=a)torque=b+(d-b)*Math.min(1,(rpm-a)/(c-a));}
@@ -130,7 +130,7 @@ for(let sub=0;sub<steps;sub++){
  const shaft=(omega[0]+omega[1])/2*ratio;
  const launch=gear===0&&Math.abs(shaft)<150;
  clutchEngagement=engage?(launch?Math.min(1,clutchEngagement+h*4):1):0;
- const engineI=.38,shaftI=2*I/(ratio*ratio);
+ const engineI=.30,shaftI=2*I/(ratio*ratio);
  const coupling=engage?((motorOmega-shaft)/h+combustion/engineI)/(1/engineI+1/shaftI):0;
  const clutchTorque=launch?Math.max(-850,Math.min(850,coupling))*clutchEngagement*Math.min(1,Math.max(0,(rpm-950)/1400)):coupling;
  motorOmega=Math.max(65,Math.min(880,motorOmega+h*(combustion-clutchTorque)/engineI));
@@ -149,7 +149,7 @@ for(let sub=0;sub<steps;sub++){
  brush[i]+= (c.lat/denom-brush[i])*(1-Math.exp(-h*Math.max(5,Math.abs(c.long))/.40));
  const sy=-brush[i],slip=Math.hypot(sx,sy),u=slip/(.18/1.05);
  const mu=u<=1?Math.sin(u*Math.PI/2):.86+.14*Math.exp(-Math.pow((u-1)*3.2,2));
- if(slip>1e-7){const peak=.18/1.05;const curve=(v:number)=>{const t=Math.abs(v)/peak;return Math.sign(v)*(t<=1?Math.sin(t*Math.PI/2):.86+.14*Math.exp(-Math.pow((t-1)*3.2,2)));};const blend=Math.max(0,Math.min(1,(Math.abs(sy)/peak-1)/1.5));const baseX=mu*sx/slip,baseY=mu*sy/slip;const x=baseX*(1-blend)+curve(sx)*.72*blend;const y=baseY*(1-blend)+curve(sy)*blend;const limit=Math.max(1,Math.hypot(x,y)/mu);fx=cap*x/limit;fy=cap*y/limit;}
+ if(slip>1e-7){fx=cap*mu*sx/slip;fy=cap*mu*sy/slip;}
  c.fx+=fx/steps;c.fy+=fy/steps;
  }
  if(!(hand&&rear)){let w=omega[i]+h*(drive-fx*rad-omega[i]*.08)/I;w=Math.sign(w)*Math.max(0,Math.abs(w)-h*brakeTorque/I);omega[i]=Math.max(-100,Math.min(450,w));}
