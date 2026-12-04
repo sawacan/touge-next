@@ -152,12 +152,12 @@ for(let sub=0;sub<steps;sub++){
  const rawLongSlip=(omega[i]*rad-c.long)/denom;
  const lateralBlend=Math.max(0,Math.min(1,(rearSlipAngle-10)/15));
  const spinRecovery=Math.max(0,Math.min(1,(Math.abs(rawLongSlip)-.20)/.40));
- const longitudinalSensitivity=rear?.65-lateralBlend*(.30-.22*spinRecovery):1;
+ const longitudinalSensitivity=rear?.65-lateralBlend*(.30-.30*spinRecovery):1;
  const sx=(omega[i]*rad-c.long)/denom*longitudinalSensitivity;
  brush[i]+= (c.lat/denom-brush[i])*(1-Math.exp(-h*Math.max(5,Math.abs(c.long))/.40));
  const sy=-brush[i],slip=Math.hypot(sx,sy),u=slip/(.18/1.05);
  const mu=u<=1?Math.sin(u*Math.PI/2):.86+.14*Math.exp(-Math.pow((u-1)*3.2,2));
- if(slip>1e-7){fx=cap*mu*sx/slip;const lateralRetention=rear?1-.15*Math.max(0,Math.min(1,(rearSlipAngle-15)/15)):1;fy=cap*mu*sy/slip*lateralRetention;}
+ if(slip>1e-7){const sustained=rear?Math.max(0,Math.min(1,(rearSlipAngle-15)/15))*spinRecovery:0;const weightedX=sx*(1+.20*sustained),weightedY=sy;const directionSlip=Math.hypot(weightedX,weightedY);fx=cap*mu*weightedX/directionSlip;const lateralRetention=rear?1-.15*Math.max(0,Math.min(1,(rearSlipAngle-15)/15))-.04*sustained:1;fy=cap*mu*weightedY/directionSlip*lateralRetention;}
  c.fx+=fx/steps;c.fy+=fy/steps;
  }
  if(!(hand&&rear)){let w=omega[i]+h*(drive-fx*rad-omega[i]*.08)/I;w=Math.sign(w)*Math.max(0,Math.abs(w)-h*brakeTorque/I);omega[i]=Math.max(-100,Math.min(450,w));}
@@ -165,7 +165,7 @@ for(let sub=0;sub<steps;sub++){
 }
 engineRpm=motorOmega*30/Math.PI;
 
-let aligning=0;for(const c of contacts)if(c.k>=2){const slip=Math.hypot((omega[c.k]*rad-c.long)/Math.hypot(7,c.long),brush[c.k]);const trail=.045*(.18+.82/(1+Math.pow(slip/.18,2)));aligning+=c.fy*trail;}const alignTarget=waiting?0:Math.max(-.45,Math.min(.45,-aligning/1300))*Math.min(1,Math.abs(speed)/8);alignSteer+=(alignTarget-alignSteer)*(1-Math.exp(-dt*12));
+let aligning=0;for(const c of contacts)if(c.k>=2){const slip=Math.hypot((omega[c.k]*rad-c.long)/Math.hypot(7,c.long),brush[c.k]);const trail=.045*(.25+.75/(1+Math.pow(slip/.18,2)));aligning+=c.fy*trail;}const alignTarget=waiting?0:Math.max(-.52,Math.min(.52,-aligning/1200))*Math.min(1,Math.abs(speed)/8);alignSteer+=(alignTarget-alignSteer)*(1-Math.exp(-dt*12));
 for(const c of contacts){
  if(waiting&&Math.abs(c.long)<1)c.fx=Math.max(-c.load*1.85,Math.min(c.load*1.85,mass*9.81*c.f.y/4-c.long*mass*3));
  rb.applyForce(c.r.clone().mulScalar(c.fy),c.arm);const pitchArm=c.arm.clone().sub(up.clone().mulScalar(.08));rb.applyForce(c.f.clone().mulScalar(c.fx),pitchArm);
