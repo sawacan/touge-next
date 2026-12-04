@@ -11,9 +11,31 @@ for(const [n,q] of rest)n.setLocalRotation(q);
       const sign=side==='Left'?-1:1;
       aim(side+'UpLeg',side+'Leg',new pc.Vec3(.39+sign*.12,.36,-.29));
       aim(side+'Leg',side+'Foot',new pc.Vec3(.39+sign*.12,.13,-.68));
-      const grip=selected==='SR14'?new pc.Vec3(.38+sign*.145,.69,-.55):new pc.Vec3(.39+sign*.145,.72,-.49);
-      for(let i=0;i<12;i++){aim(side+'ForeArm',side+'Hand',grip);aim(side+'Arm',side+'Hand',grip);}
-      aim(side+'ForeArm',side+'Hand',grip);
+      const grip=selected==='SR14'?new pc.Vec3(.38+sign*.155,.69,-.55):new pc.Vec3(.39+sign*.155,.72,-.49);
+      const shoulder=bone(side+'Arm'),elbow=bone(side+'ForeArm'),hand=bone(side+'Hand');
+      if(shoulder&&elbow&&hand){
+        const inv=car.getWorldTransform().clone().invert(),world=car.getWorldTransform();
+        const start=shoulder.getPosition().clone(),l1=start.distance(elbow.getPosition()),l2=elbow.getPosition().distance(hand.getPosition());
+        const delta=world.transformPoint(grip).sub(start),dir=delta.clone().normalize();
+        const d=pc.math.clamp(delta.length(),Math.abs(l1-l2)+.001,(l1+l2)*.94);
+        const target=start.clone().add(dir.clone().mulScalar(d));
+        const pole=world.transformVector(new pc.Vec3(sign*.45,-1,.12));
+        pole.sub(dir.clone().mulScalar(pole.dot(dir))).normalize();
+        const along=(l1*l1-l2*l2+d*d)/(2*d);
+        const joint=start.clone().add(dir.clone().mulScalar(along)).add(pole.mulScalar(Math.sqrt(Math.max(0,l1*l1-along*along))));
+        aim(side+'Arm',side+'ForeArm',inv.transformPoint(joint));
+        aim(side+'ForeArm',side+'Hand',inv.transformPoint(target));
+        const finger=bone(side+'HandMiddle1');
+        if(finger)aim(side+'Hand',side+'HandMiddle1',inv.transformPoint(hand.getPosition().clone().add(world.transformVector(new pc.Vec3(-sign*.22,.12,-1)).normalize().mulScalar(.1))));
+        const thumb=bone(side+'HandThumb1'),index=bone(side+'HandIndex1'),pinky=bone(side+'HandPinky1');
+        if(thumb&&index&&pinky&&finger){
+          const axis=finger.getPosition().clone().sub(hand.getPosition()).normalize();
+          const across=index.getPosition().clone().sub(pinky.getPosition());across.sub(axis.clone().mulScalar(across.dot(axis))).normalize();
+          const desired=world.transformVector(new pc.Vec3(0,1,0));desired.sub(axis.clone().mulScalar(desired.dot(axis))).normalize();
+          const angle=Math.atan2(axis.dot(new pc.Vec3().cross(across,desired)),pc.math.clamp(across.dot(desired),-1,1))*180/Math.PI;
+          hand.setRotation(new pc.Quat().setFromAxisAngle(axis,angle).mul(hand.getRotation().clone()));
+        }
+      }
     }
   
 }
