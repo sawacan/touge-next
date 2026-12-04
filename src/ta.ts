@@ -157,7 +157,7 @@ for(let sub=0;sub<steps;sub++){
  brush[i]+= (c.lat/denom-brush[i])*(1-Math.exp(-h*Math.max(5,Math.abs(c.long))/.40));
  const sy=-brush[i],slip=Math.hypot(sx,sy),u=slip/(.18/1.05);
  const mu=u<=1?Math.sin(u*Math.PI/2):.86+.14*Math.exp(-Math.pow((u-1)*3.2,2));
- if(slip>1e-7){const sustained=rear?Math.max(0,Math.min(1,(rearSlipAngle-15)/15))*spinRecovery:0;const weightedX=sx*(1+.20*sustained),weightedY=sy;const directionSlip=Math.hypot(weightedX,weightedY);fx=cap*mu*weightedX/directionSlip;const lateralRetention=rear?1-.15*Math.max(0,Math.min(1,(rearSlipAngle-15)/15))-.04*sustained:1;fy=cap*mu*weightedY/directionSlip*lateralRetention;}
+ if(slip>1e-7){const sustained=rear?Math.max(0,Math.min(1,(rearSlipAngle-15)/15))*spinRecovery:0;const lateralRetention=rear?1-.15*Math.max(0,Math.min(1,(rearSlipAngle-15)/15))-.04*sustained:1;const weightedX=sx*(1+.20*sustained),directionSlip=Math.hypot(weightedX,sy);const baseX=mu*weightedX/directionSlip,baseY=mu*sy/directionSlip;const tireCurve=(v:number)=>{const q=Math.abs(v)/(.18/1.05);return Math.sign(v)*(q<=1?Math.sin(q*Math.PI/2):.86+.14*Math.exp(-Math.pow((q-1)*3.2,2)));};const independentX=tireCurve(weightedX),independentY=tireCurve(sy);const ellipseScale=Math.max(1,Math.hypot(independentX,independentY)/mu);const blend=.45*sustained;fx=cap*(baseX*(1-blend)+independentX/ellipseScale*blend);fy=cap*(baseY*(1-blend)+independentY/ellipseScale*blend)*lateralRetention;}
  c.fx+=fx/steps;c.fy+=fy/steps;
  }
  if(!(hand&&rear)){let w=omega[i]+h*(drive-fx*rad-omega[i]*.08)/I;w=Math.sign(w)*Math.max(0,Math.abs(w)-h*brakeTorque/I);omega[i]=Math.max(-100,Math.min(450,w));}
@@ -165,7 +165,7 @@ for(let sub=0;sub<steps;sub++){
 }
 engineRpm=motorOmega*30/Math.PI;
 
-let aligning=0;for(const c of contacts)if(c.k>=2){const slip=Math.hypot((omega[c.k]*rad-c.long)/Math.hypot(7,c.long),brush[c.k]);const trail=.045*(.25+.75/(1+Math.pow(slip/.18,2)));aligning+=c.fy*trail;}const alignTarget=waiting?0:Math.max(-.52,Math.min(.52,-aligning/1200))*Math.min(1,Math.abs(speed)/8);alignSteer+=(alignTarget-alignSteer)*(1-Math.exp(-dt*12));
+let aligning=0;for(const c of contacts)if(c.k>=2){const slip=Math.hypot((omega[c.k]*rad-c.long)/Math.hypot(7,c.long),brush[c.k]);const pneumaticTrail=.045*(.25+.75/(1+Math.pow(slip/.18,2)));const mechanicalTrail=.018;aligning+=c.fy*(pneumaticTrail+mechanicalTrail);}const alignTarget=waiting?0:Math.max(-.52,Math.min(.52,-aligning/1200))*Math.min(1,Math.abs(speed)/8);alignSteer+=(alignTarget-alignSteer)*(1-Math.exp(-dt*12));
 for(const c of contacts){
  if(waiting&&Math.abs(c.long)<1)c.fx=Math.max(-c.load*1.85,Math.min(c.load*1.85,mass*9.81*c.f.y/4-c.long*mass*3));
  rb.applyForce(c.r.clone().mulScalar(c.fy),c.arm);const pitchArm=c.arm.clone().sub(up.clone().mulScalar(.08));rb.applyForce(c.f.clone().mulScalar(c.fx),pitchArm);
