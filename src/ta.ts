@@ -146,7 +146,7 @@ for(let sub=0;sub<steps;sub++){
  const cap=c.load*1.85*Math.pow(Math.max(.15,c.load/(mass*9.81/4)),-.12);
  const denom=Math.hypot(7, c.long);
  const rearSlipAngle=Math.atan2(Math.abs(c.lat),Math.max(1,Math.abs(c.long)))*180/Math.PI;
- const longitudinalSensitivity=rear?.65-.30*Math.max(0,Math.min(1,(rearSlipAngle-10)/15)):1;
+ const longitudinalSensitivity=rear?.65-.15*Math.max(0,Math.min(1,(rearSlipAngle-10)/15)):1;
  const sx=(omega[i]*rad-c.long)/denom*longitudinalSensitivity;
  brush[i]+= (c.lat/denom-brush[i])*(1-Math.exp(-h*Math.max(5,Math.abs(c.long))/.40));
  const sy=-brush[i],slip=Math.hypot(sx,sy),u=slip/(.18/1.05);
