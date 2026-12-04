@@ -126,10 +126,13 @@ for(let sub=0;sub<steps;sub++){
  const gas=(throttle||waiting&&input.has('a'))?(shiftLeft>0?.12:Math.max(0,Math.min(1,(8300-rpm)/600))):0;
  const combustion=torque*gas-(18+motorOmega*.055+(gas===0?motorOmega*.16:0))-(shiftLeft>0?Math.max(0,motorOmega-roadRpm*ratio*Math.PI/30)*1.8:0)+Math.max(0,(900-rpm)*.22);
  const engage=!hand&&!waiting&&!reversing&&shiftLeft===0;
- clutchEngagement=engage?Math.min(1,clutchEngagement+h*(throttle?2.2:4)):0;
  const shaft=(omega[0]+omega[1])/2*ratio;
- const clutchTorque=Math.max(-850,Math.min(850,(motorOmega-shaft)*7))*clutchEngagement*Math.min(1,Math.max(0,(rpm-950)/1400));
- motorOmega=Math.max(65,Math.min(880,motorOmega+h*(combustion-clutchTorque)/.42));
+ const launch=gear===0&&Math.abs(shaft)<150;
+ clutchEngagement=engage?(launch?Math.min(1,clutchEngagement+h*4):1):0;
+ const engineI=.42,shaftI=2*2.8/(ratio*ratio);
+ const coupling=engage?((motorOmega-shaft)/h+combustion/engineI)/(1/engineI+1/shaftI):0;
+ const clutchTorque=launch?Math.max(-850,Math.min(850,coupling))*clutchEngagement*Math.min(1,Math.max(0,(rpm-950)/1400)):coupling;
+ motorOmega=Math.max(65,Math.min(880,motorOmega+h*(combustion-clutchTorque)/engineI));
  const axle=clutchTorque*ratio*.85/2;
  const lock=Math.max(-80-Math.abs(axle)*.55,Math.min(80+Math.abs(axle)*.55,(omega[0]-omega[1])*12));
  for(let i=0;i<4;i++){
