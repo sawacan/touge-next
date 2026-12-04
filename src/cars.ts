@@ -3,7 +3,7 @@ const old='https://raw.githubusercontent.com/sawacan/touge-battle/main/',next='h
 export const cars:Record<string,{url:string,wb:number,width:number,length:number,mass:number,power:number,yaw:number,awd:boolean}>={
 RB33:{url:old+'R33_itasha_light.glb',wb:2.72,width:1.87,length:4.72,mass:1400,power:367750,yaw:0,awd:false},
 SR14:{url:old+'2018_vertex_ridge_s14_silvia_kouki.glb',wb:2.525,width:1.73,length:4.50,mass:1250,power:294200,yaw:180,awd:false},
-RB34:{url:next+'2002_nissan_skyline_r34_gt-r.glb',wb:2.665,width:1.785,length:4.60,mass:1560,power:367749,yaw:0,awd:true},
+RB34:{url:next+'2002_nissan_skyline_r34_gt-r.glb',wb:2.665,width:1.785,length:4.60,mass:1560,power:367749,yaw:0,awd:false},
 SR15:{url:next+'2010_vertex_edge_nissan_s15_silvia.glb',wb:2.525,width:1.795,length:4.45,mass:1250,power:294200,yaw:0,awd:false}};
 export function fitCar(e:pc.Entity,parent:pc.Entity,name:string,race=false){
  const s=cars[name];const pivot=new pc.Entity('Vehicle orientation');parent.addChild(pivot);pivot.addChild(e);
