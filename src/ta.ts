@@ -166,9 +166,26 @@ for(let sub=0;sub<steps;sub++){
 engineRpm=motorOmega*30/Math.PI;
 
 let aligning=0;for(const c of contacts)if(c.k>=2){const slip=Math.hypot((omega[c.k]*rad-c.long)/Math.hypot(7,c.long),brush[c.k]);const pneumaticTrail=.045*(.25+.75/(1+Math.pow(slip/.18,2)));const mechanicalTrail=.018;aligning+=c.fy*(pneumaticTrail+mechanicalTrail);}const alignLimit=.52+.12*easySlide;const alignTarget=waiting?0:Math.max(-alignLimit,Math.min(alignLimit,-aligning/(1200-150*easySlide)))*Math.min(1,Math.abs(speed)/8);alignSteer+=(alignTarget-alignSteer)*(1-Math.exp(-dt*12));
+// Arcade hybrid: redirect a portion of actual drive force toward travel, and control body yaw independently.
+const arcade=name==='RB34'&&!waiting&&!reversing&&speed>3&&contacts.length>=3;
+const driftMix=arcade?Math.max(0,Math.min(1,(Math.abs(slipAngle)-8)/22))*Math.min(1,(speed-3)/5):0;
+const groundNormal=V(0,0,0);for(const c of contacts)groundNormal.add(c.normal);if(groundNormal.lengthSq()>1e-6)groundNormal.normalize();else groundNormal.copy(up);
+const travel=vel.clone().sub(groundNormal.clone().mulScalar(vel.dot(groundNormal)));if(travel.lengthSq()>1e-6)travel.normalize();
 for(const c of contacts){
  if(waiting&&Math.abs(c.long)<1)c.fx=Math.max(-c.load*1.85,Math.min(c.load*1.85,mass*9.81*c.f.y/4-c.long*mass*3));
- rb.applyForce(c.r.clone().mulScalar(c.fy),c.arm);const pitchArm=c.arm.clone().sub(up.clone().mulScalar(.08));rb.applyForce(c.f.clone().mulScalar(c.fx),pitchArm);
+ rb.applyForce(c.r.clone().mulScalar(c.fy),c.arm);const pitchArm=c.arm.clone().sub(up.clone().mulScalar(.08));const redirect=c.k<2&&throttle&&c.fx>0?driftMix*.70:0;
+ const driveDirection=c.f.clone().mulScalar(1-redirect).add(travel.clone().mulScalar(redirect)).normalize();
+ rb.applyForce(driveDirection.mulScalar(c.fx),pitchArm);
+}
+if(arcade&&driftMix>0){
+ const beta=slipAngle*Math.PI/180,sign=Math.sign(beta);
+ const counterInput=direction*sign;
+ const desiredBeta=sign*(hand? .66:Math.max(.20,Math.min(.62,.43-counterInput*.17)));
+ const yaw=rb.angularVelocity.dot(groundNormal);
+ const travelYaw=contacts.reduce((sum,c)=>sum+c.r.clone().mulScalar(c.fy).add(c.f.clone().mulScalar(c.fx)).dot(new pc.Vec3().cross(groundNormal,travel)),0)/(mass*Math.max(5,Math.abs(speed)));
+ const desiredYaw=travelYaw+(beta-desiredBeta)*2.8;
+ const yawAccel=Math.max(-5,Math.min(5,(desiredYaw-yaw)*5));
+ rb.applyTorque(groundNormal.clone().mulScalar(yawAccel*inertiaY*driftMix));
 }
 if(Math.abs(speed)>.1)rb.applyForce(forward.clone().mulScalar(-Math.sign(speed)*(.42*speed*speed+mass*9.81*.012)));
 for(let i=Math.max(0,near-15);i<Math.min(path.length,near+35);i++)if(pos.distance(path[i])<pos.distance(path[near]))near=i;if(near>=finishIndex-15&&started)done=true;if(waiting){/* countdown camera already positioned */}else if(lookingBack){camera.setPosition(pos.clone().add(forward.clone().mulScalar(7)).add(up.clone().mulScalar(2.6)));camera.lookAt(pos.clone().add(up.clone().mulScalar(.5)).sub(forward.clone().mulScalar(4)),up);}else if(view===2){camera.setPosition(pos.clone().add(rot.transformVector(V(0,.65,is33?2.48:2.37))));camera.setRotation(rot.clone().mul(new pc.Quat().setFromEulerAngles(0,180,0)));}else{const chaseHeading=V(forward.x,0,forward.z).normalize();const target=pos.clone().sub(chaseHeading.mulScalar(view===1?3.1:4.1)).add(V(0,view===1?1.12:1.42,0));camera.setPosition(camera.getPosition().clone().lerp(camera.getPosition(),target,Math.min(1,dt*7)));camera.lookAt(pos.clone().add(V(0,.6,0)).add(forward.clone().mulScalar(3)));}const rpm=engineRpm;drawMeter(rpm,Math.hypot(vel.x,vel.z)*3.6);const fps=document.getElementById('fps');if(fps)fps.textContent='FPS '+Math.round(app.timeScale/Math.max(.001,dt));if(!waiting&&audio&&osc&&subOsc&&gain&&filter){osc.frequency.setTargetAtTime(rpm/60,audio.currentTime,.025);subOsc.frequency.setTargetAtTime(rpm/60,audio.currentTime,.03);filter.frequency.setTargetAtTime(250+rpm*.16+(throttle?160:0),audio.currentTime,.08);gain.gain.setTargetAtTime(throttle?1.65:.70,audio.currentTime,.035);}status.textContent='SHIRAMINE PASS / '+name+' / '+Math.round(Math.hypot(vel.x,vel.z)*3.6)+' km/h / '+Math.round(rpm)+' rpm / '+(reversing?'R / ':(gear+1)+' G / ')+elapsed.toFixed(2)+' s'+(done?' FINISH':'');});camera.setPosition(car.getPosition().clone().sub(first.normalize().mulScalar(7)).add(V(0,3,0)));window.addEventListener('resize',()=>app.resizeCanvas());
