@@ -145,7 +145,7 @@ for(let sub=0;sub<steps;sub++){
  if(c){
  const cap=c.load*1.85*Math.pow(Math.max(.15,c.load/(mass*9.81/4)),-.12);
  const denom=Math.hypot(7, c.long);
- const sx=(omega[i]*rad-c.long)/denom;
+ const sx=(omega[i]*rad-c.long)/denom*(rear?.65:1);
  brush[i]+= (c.lat/denom-brush[i])*(1-Math.exp(-h*Math.max(5,Math.abs(c.long))/.40));
  const sy=-brush[i],slip=Math.hypot(sx,sy),u=slip/(.18/1.05);
  const mu=u<=1?Math.sin(u*Math.PI/2):.86+.14*Math.exp(-Math.pow((u-1)*3.2,2));
