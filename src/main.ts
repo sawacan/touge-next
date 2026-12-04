@@ -11,7 +11,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.1.45';
+const VERSION='0.1.46';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -153,7 +153,7 @@ async function start(){
   const idle=character==='mana'?undefined:character!=='iroha'?(clips.find(x=>/idle|stand|breath/i.test(x.name))??clips[0]):(clips.find(x=>x.name.includes('01a235df'))??clips[2]??clips[0]);
   model.addComponent('anim',{activate:true});
   if(idle)model.anim!.assignAnimation('ArmsCrossed',idle.resource as pc.AnimTrack);
-  if(character==='mana'){for(const r of model.findComponents('render') as pc.RenderComponent[]){for(const mi of r.meshInstances){const m=mi.material.clone() as pc.StandardMaterial;m.metalness=0;m.metalnessMap=null;m.gloss=.35;m.glossMap=null;m.normalMap=null;m.update();mi.material=m;}}}
+  if(character==='mana'){for(const r of model.findComponents('render') as pc.RenderComponent[]){for(const mi of r.meshInstances){if(!mi.material)continue;const m=mi.material.clone() as pc.StandardMaterial;m.metalness=0;m.metalnessMap=null;m.gloss=.35;m.glossMap=null;m.normalMap=null;m.update();mi.material=m;}}}
   const idleExtras=clips.filter(c=>c!==idle&&/idle|stand|breath|look.?around|arms.?cross|hair|stretch/i.test(c.name)&&!/walk|run|sit|drive|jump|dance/i.test(c.name));
   for(const [i,c] of idleExtras.entries())model.anim!.assignAnimation('IdleExtra'+i,c.resource as pc.AnimTrack);
   let idleWait=8+Math.random()*12,idleRemaining=0;
