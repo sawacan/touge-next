@@ -123,7 +123,7 @@ for(let sub=0;sub<steps;sub++){
  const rpm=motorOmega*30/Math.PI;let torque=curve[0][1];
  for(let j=1;j<curve.length;j++){const [a,b]=curve[j-1],[c,d]=curve[j];if(rpm>=a)torque=b+(d-b)*Math.min(1,(rpm-a)/(c-a));}
  torque=Math.min(torque*spec.power/367749,spec.power/Math.max(1,motorOmega));
- const gas=throttle?(shiftLeft>0?.12:Math.max(0,Math.min(1,(8300-rpm)/600))):0;
+ const gas=(throttle||waiting&&input.has('a'))?(shiftLeft>0?.12:Math.max(0,Math.min(1,(8300-rpm)/600))):0;
  const combustion=torque*gas-(18+motorOmega*.055)-(shiftLeft>0?Math.max(0,motorOmega-roadRpm*ratio*Math.PI/30)*1.8:0)+Math.max(0,(900-rpm)*.22);
  const engage=!hand&&!waiting&&!reversing&&shiftLeft===0;
  clutchEngagement=engage?Math.min(1,clutchEngagement+h*3):0;
@@ -140,11 +140,11 @@ for(let sub=0;sub<steps;sub++){
  let fx=0,fy=0;
  if(c){
  const cap=c.load*1.85*Math.pow(Math.max(.15,c.load/(mass*9.81/4)),-.12);
- const denom=Math.max(3,Math.abs(c.long));
+ const denom=Math.hypot(5, c.long);
  const sx=(omega[i]*rad-c.long)/denom;
  brush[i]+= (c.lat/denom-brush[i])*(1-Math.exp(-h*Math.max(3,Math.abs(c.long))/.65));
  const sy=-brush[i],slip=Math.hypot(sx,sy),u=slip/.14;
- const mu=u<=1?2*u-u*u:.78+.22*Math.exp(-Math.pow((u-1)*.65,2));
+ const mu=u<=1?2*u-u*u:.86+.14*Math.exp(-Math.pow((u-1)*.55,2));
  if(slip>1e-7){fx=cap*mu*sx/slip;fy=cap*mu*sy/slip;}
  c.fx+=fx/steps;c.fy+=fy/steps;
  }
