@@ -94,21 +94,22 @@ const startOverlay=document.createElement('div');startOverlay.style.cssText='pos
 app.on('update',(dt:number)=>{const rb=car.rigidbody!;const pos=car.getPosition();const waiting=countTime<3;if(waiting){const rev=input.has('a');engineRpm+=( (rev?8200:900)-engineRpm)*Math.min(1,dt*(rev?1.8:3));drawMeter(engineRpm,0);const p=car.getPosition(),q=car.getRotation(),f=q.transformVector(V(0,0,1)),r=q.transformVector(V(1,0,0));if(countTime<0){const u=(countTime+2.5)/2.5;camera.setPosition(p.clone().add(f.clone().mulScalar(5.5-u*2)).add(r.clone().mulScalar(1.5+u*1.7)).add(V(0,1.2,0)));camera.lookAt(p.clone().add(V(0,.65,0)));startOverlay.style.opacity='0';}else{const n=3-Math.floor(countTime),u=countTime%1;if(n!==lastCount){lastCount=n;beep(false);}countImage(String(n),Math.min(1,u/.23,(1-u)/.23),18+3.5*Math.min(1,u/.35));if(n>1){camera.setPosition(p.clone().add(f.clone().mulScalar(4.5-.7*u)).add(r.clone().mulScalar(n===3?3.2:-3.2)).add(V(0,1.35,0)));camera.lookAt(p.clone().add(V(0,.65,0)));}else{camera.setPosition(p.clone().sub(f.clone().mulScalar(4.5)).add(V(0,1.9,0)));camera.lookAt(p.clone().add(f.clone().mulScalar(3)).add(V(0,.65,0)));}}if(audio&&osc&&subOsc&&gain&&filter){osc.frequency.setTargetAtTime(engineRpm/60,audio.currentTime,.03);subOsc.frequency.setTargetAtTime(15,audio.currentTime,.03);filter.frequency.setTargetAtTime(250+engineRpm*.16+(rev?160:0),audio.currentTime,.08);gain.gain.setTargetAtTime(.70,audio.currentTime,.035);}}if(!waiting&&!started){started=true;clutchEngagement=0;beep(true);}countTime+=Math.min(dt,.1);const go=countTime-3;if(!waiting&&go<.8)countImage('go',Math.min(1,go/.20,(.8-go)/.23),21.5);else if(!waiting)startOverlay.style.opacity='0';for(let i=Math.max(0,near-30);i<Math.min(path.length,near+100);i++)if(Math.hypot(pos.x-path[i].x,pos.z-path[i].z)<Math.hypot(pos.x-path[near].x,pos.z-path[near].z))near=i;if(pos.y<path[near].y-8){recover(near);return;}const rot=car.getRotation(),vel=rb.linearVelocity,forward=rot.transformVector(V(0,0,1)),right=rot.transformVector(V(1,0,0)),up=rot.transformVector(V(0,1,0));const speed=vel.dot(forward);wheelSpin=(wheelSpin+speed*dt/.32*180/Math.PI)%360;for(const w of wheelNodes){const q=new pc.Quat().setFromAxisAngle(w.axis,w.steerOnly?0:-wheelSpin);if(w.front&&w.steerAxis)q.mul2(new pc.Quat().setFromAxisAngle(w.steerAxis,steer*30/(1+Math.abs(speed)*.065)),q.clone());w.node.setLocalRotation(q.clone().mul(w.rest));w.node.setLocalPosition(w.center.clone().add(q.transformVector(w.position.clone().sub(w.center))));}const direction=waiting?0:Number(input.has('l'))-Number(input.has('r'));if(direction!==steerDirection){steerHold=0;steerDirection=direction;}steerHold+=dt;const targetSteer=direction;steer+=(targetSteer-steer)*(1-Math.exp(-dt*(direction?11:22)));const throttle=!waiting&&input.has('a'),brake=waiting||input.has('b'),hand=waiting||input.has('h');if(!brake||throttle){reverseHold=0;reversing=false;}else if(!waiting&&Math.abs(speed)<.5&&!reversing){reverseHold+=dt;if(reverseHold>.45)reversing=true;}if(started&&!done)elapsed+=dt;
 
 // Common four-wheel contact model. Drivetrain reaction is integrated with wheel rotation.
-const contacts:{k:number;load:number;f:pc.Vec3;r:pc.Vec3;arm:pc.Vec3;long:number;lat:number;fx:number;fy:number}[]=[];
+const contacts:{k:number;compression:number;normal:pc.Vec3;offset:pc.Vec3;load:number;f:pc.Vec3;r:pc.Vec3;arm:pc.Vec3;long:number;lat:number;fx:number;fy:number}[]=[];
 let k=0;
 for(const z of [-wb/2,wb/2])for(const x of [-(spec.width/2-.16),spec.width/2-.16]){
  const i=k++,offset=rot.transformVector(V(x,-.12,z)),origin=pos.clone().add(offset);
  const hit=app.systems.rigidbody!.raycastFirst(origin,origin.clone().sub(up.clone().mulScalar(.85)),{filterCallback:(e:pc.Entity)=>e!==car});
  if(!hit){brush[i]=0;continue;}
  const normal=hit.normal,contact=hit.point.clone().sub(pos),pv=vel.clone().add(new pc.Vec3().cross(rb.angularVelocity,contact));
- const load=Math.max(0,Math.min(mass*15,(.49-origin.distance(hit.point))*mass*24-pv.dot(normal)*mass*2.3));
- rb.applyForce(normal.clone().mulScalar(load),offset);
+ const compression=.49-origin.distance(hit.point);
+ const load=Math.max(0,Math.min(mass*15,compression*mass*24-pv.dot(normal)*mass*2.3));
  const f=new pc.Quat().setFromAxisAngle(up,z>0?steer*30/(1+Math.abs(speed)*.065):0).transformVector(forward);
  f.sub(normal.clone().mulScalar(f.dot(normal))).normalize();
  const r=new pc.Vec3().cross(normal,f).normalize(),long=pv.dot(f),lat=pv.dot(r);
  if(!Number.isFinite(omega[i]))omega[i]=long/tireRadius;
- contacts.push({k:i,load,f,r,arm:offset.clone().add(contact.clone().sub(offset).mulScalar(.45)),long,lat,fx:0,fy:0});
+ contacts.push({k:i,compression,normal,offset,load,f,r,arm:offset.clone().add(contact.clone().sub(offset).mulScalar(.45)),long,lat,fx:0,fy:0});
 }
+for(const c of contacts){const other=contacts.find(v=>v.k===(c.k^1));if(other)c.load=Math.max(0,c.load+(c.compression-other.compression)*mass*1.2);rb.applyForce(c.normal.clone().mulScalar(c.load),c.offset);}
 for(let i=0;i<4;i++)if(!Number.isFinite(omega[i]))omega[i]=speed/tireRadius;
 const roadRpm=Math.abs(speed)/tireRadius*30/Math.PI;
 shiftLeft=Math.max(0,shiftLeft-dt);shiftCooldown=Math.max(0,shiftCooldown-dt);
@@ -146,7 +147,7 @@ for(let sub=0;sub<steps;sub++){
  const denom=Math.hypot(7, c.long);
  const sx=(omega[i]*rad-c.long)/denom;
  brush[i]+= (c.lat/denom-brush[i])*(1-Math.exp(-h*Math.max(5,Math.abs(c.long))/.40));
- const sy=-brush[i],slip=Math.hypot(sx,sy),u=slip/.18;
+ const sy=-brush[i],slip=Math.hypot(sx,sy),u=slip/(.18/1.05);
  const mu=u<=1?Math.sin(u*Math.PI/2):.86+.14*Math.exp(-Math.pow((u-1)*2.4,2));
  if(slip>1e-7){fx=cap*mu*sx/slip;fy=cap*mu*sy/slip;}
  c.fx+=fx/steps;c.fy+=fy/steps;
