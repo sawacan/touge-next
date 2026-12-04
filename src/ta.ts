@@ -120,7 +120,7 @@ if(!waiting&&!hand&&shiftLeft===0&&shiftCooldown===0){
 }
 const ratio=ratios[gear]*finalDrive,curve=[[900,180],[2000,260],[3000,380],[4000,500],[5000,540],[6000,530],[7000,501.68],[7800,440],[8200,390]];
 const steps=Math.max(1,Math.ceil(dt/.001)),h=dt/steps,rad=tireRadius,I=2.5;
-let dbgEngine=0,dbgDrive=[0,0],dbgReaction=[0,0],dbgSlip=[0,0],dbgLat=[0,0];for(let sub=0;sub<steps;sub++){
+let dbgEngine=0,dbgDrive=[0,0],dbgReaction=[0,0],dbgSlip=[0,0],dbgLat=[0,0],dbgNet=[0,0],dbgPeak=[0,0],dbgOver=[0,0];for(let sub=0;sub<steps;sub++){
  const rpm=motorOmega*30/Math.PI;let torque=curve[0][1];
  for(let j=1;j<curve.length;j++){const [a,b]=curve[j-1],[c,d]=curve[j];if(rpm>=a)torque=b+(d-b)*Math.min(1,(rpm-a)/(c-a));}
  torque=Math.min(torque*spec.power/367749,spec.power/Math.max(1,motorOmega));
@@ -150,13 +150,21 @@ let dbgEngine=0,dbgDrive=[0,0],dbgReaction=[0,0],dbgSlip=[0,0],dbgLat=[0,0];for(
  const sy=-brush[i],slip=Math.hypot(sx,sy),u=slip/(.18/1.05);
  const mu=u<=1?Math.sin(u*Math.PI/2):.86+.14*Math.exp(-Math.pow((u-1)*3.2,2));
  if(slip>1e-7){fx=cap*mu*sx/slip;fy=cap*mu*sy/slip;}
- c.fx+=fx/steps;c.fy+=fy/steps;if(debugDrive&&rear){dbgSlip[i]+=sx/steps;dbgLat[i]+=sy/steps;dbgReaction[i]+=fx*rad/steps;}
+ c.fx+=fx/steps;c.fy+=fy/steps;if(debugDrive&&rear){dbgSlip[i]+=sx/steps;dbgLat[i]+=sy/steps;dbgReaction[i]+=fx*rad/steps;dbgPeak[i]+=u/steps;dbgOver[i]+=(u>1?1:0)/steps;}
  }
- if(debugDrive&&rear)dbgDrive[i]+=drive/steps;if(!(hand&&rear)){let w=omega[i]+h*(drive-fx*rad-omega[i]*.08)/I;w=Math.sign(w)*Math.max(0,Math.abs(w)-h*brakeTorque/I);omega[i]=Math.max(-100,Math.min(450,w));}
+ if(debugDrive&&rear){dbgDrive[i]+=drive/steps;dbgNet[i]+=(hand?0:drive-fx*rad-omega[i]*.08-Math.sign(omega[i])*brakeTorque)/steps;}if(!(hand&&rear)){let w=omega[i]+h*(drive-fx*rad-omega[i]*.08)/I;w=Math.sign(w)*Math.max(0,Math.abs(w)-h*brakeTorque/I);omega[i]=Math.max(-100,Math.min(450,w));}
  }
 }
 engineRpm=motorOmega*30/Math.PI;
-if(driveHud&&(debugTime+=dt)>.15){debugTime=0;const pair=(a:number[],scale=1)=>a.map(v=>Math.round(v*scale)).join(' / ');driveHud.textContent=`${gear+1}G  ${Math.round(engineRpm)} RPM  ${Math.round(Math.abs(speed)*3.6)} km/h\nREAR L / R  slip X ${pair(dbgSlip,100)}%\nslip Y ${pair(dbgLat,100)}%  angle ${slipAngle.toFixed(1)}°\nengine ${Math.round(dbgEngine)} Nm\ndrive ${pair(dbgDrive)} Nm\nreaction ${pair(dbgReaction)} Nm\nwheel ${pair(omega.slice(0,2),rad*3.6)} km/h\ncontact ${contacts.filter(c=>c.k<2).length}/2  shift ${shiftLeft.toFixed(2)}`;}
+if(driveHud&&(debugTime+=dt)>.15){debugTime=0;const rear=[0,1].map(i=>contacts.find(c=>c.k===i));const pair=(a:number[],scale=1)=>a.map((v,i)=>rear[i]?Math.round(v*scale):'AIR').join(' / ');const road=rear.map(c=>c?.long??0);const delta=omega.slice(0,2).map((w,i)=>w*rad-road[i]);driveHud.textContent=`${gear+1}G  ${Math.round(engineRpm)} RPM  ${Math.round(Math.abs(speed)*3.6)} km/h
+REAR L / R  LIMIT=100%
+LIMIT ${pair(dbgPeak,100)}%  OVER ${pair(dbgOver,100)}%time
+X ${pair(dbgSlip,100)}%  Y ${pair(dbgLat,100)}%
+ROAD ${pair(road,3.6)}  WHEEL ${pair(omega.slice(0,2),rad*3.6)}
+SPIN +km/h ${pair(delta,3.6)}
+DRIVE ${pair(dbgDrive)}  RESIST ${pair(dbgReaction)} Nm
+NET ${hand?'LOCK':pair(dbgNet)} Nm  ENG ${Math.round(dbgEngine)} Nm
+ANGLE ${slipAngle.toFixed(1)}°  GAS ${throttle?'ON':'OFF'}  SHIFT ${shiftLeft.toFixed(2)}`;}
 let aligning=0;for(const c of contacts)if(c.k>=2){const slip=Math.hypot((omega[c.k]*rad-c.long)/Math.hypot(7,c.long),brush[c.k]);const trail=.045/(1+Math.pow(slip/.18,2));aligning+=c.fy*trail;}const alignTarget=waiting?0:Math.max(-.40,Math.min(.40,-aligning/1440))*Math.min(1,Math.abs(speed)/8);alignSteer+=(alignTarget-alignSteer)*(1-Math.exp(-dt*12));
 for(const c of contacts){
  if(waiting&&Math.abs(c.long)<1)c.fx=Math.max(-c.load*1.85,Math.min(c.load*1.85,mass*9.81*c.f.y/4-c.long*mass*3));
