@@ -173,7 +173,7 @@ const groundNormal=V(0,0,0);for(const c of contacts)groundNormal.add(c.normal);i
 const travel=vel.clone().sub(groundNormal.clone().mulScalar(vel.dot(groundNormal)));if(travel.lengthSq()>1e-6)travel.normalize();
 for(const c of contacts){
  if(waiting&&Math.abs(c.long)<1)c.fx=Math.max(-c.load*1.85,Math.min(c.load*1.85,mass*9.81*c.f.y/4-c.long*mass*3));
- rb.applyForce(c.r.clone().mulScalar(c.fy),c.arm);const pitchArm=c.arm.clone().sub(up.clone().mulScalar(.08));const redirect=c.k<2&&throttle&&c.fx>0?driftMix*.70:0;
+ rb.applyForce(c.r.clone().mulScalar(c.fy),c.arm);const pitchArm=c.arm.clone().sub(up.clone().mulScalar(.08));const redirect=c.k<2&&throttle&&c.fx>0?driftMix*.50:0;
  const driveDirection=c.f.clone().mulScalar(1-redirect).add(travel.clone().mulScalar(redirect)).normalize();
  rb.applyForce(driveDirection.mulScalar(c.fx),pitchArm);
 }
