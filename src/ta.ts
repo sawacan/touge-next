@@ -101,7 +101,7 @@ for(const z of [-wb/2,wb/2])for(const x of [-(spec.width/2-.16),spec.width/2-.16
  const hit=app.systems.rigidbody!.raycastFirst(origin,origin.clone().sub(up.clone().mulScalar(.85)),{filterCallback:(e:pc.Entity)=>e!==car});
  if(!hit){brush[i]=0;continue;}
  const normal=hit.normal,contact=hit.point.clone().sub(pos),pv=vel.clone().add(new pc.Vec3().cross(rb.angularVelocity,contact));
- const load=Math.max(0,Math.min(mass*15,(.49-origin.distance(hit.point))*mass*24-pv.dot(normal)*mass*2.3));
+ const load=Math.max(0,Math.min(mass*15,(.49-origin.distance(hit.point))*mass*24-pv.dot(normal)*mass*2.415));
  rb.applyForce(normal.clone().mulScalar(load),offset);
  const f=new pc.Quat().setFromAxisAngle(up,z>0?steer*30/(1+Math.abs(speed)*.065):0).transformVector(forward);
  f.sub(normal.clone().mulScalar(f.dot(normal))).normalize();
@@ -145,7 +145,7 @@ for(let sub=0;sub<steps;sub++){
  const cap=c.load*1.85*Math.pow(Math.max(.15,c.load/(mass*9.81/4)),-.12);
  const denom=Math.hypot(7, c.long);
  const sx=(omega[i]*rad-c.long)/denom;
- brush[i]+= (c.lat/denom-brush[i])*(1-Math.exp(-h*Math.max(5,Math.abs(c.long))/.40));
+ brush[i]+= (c.lat/denom-brush[i])*(1-Math.exp(-h*Math.max(5,Math.abs(c.long))/.35));
  const sy=-brush[i],slip=Math.hypot(sx,sy),u=slip/.18;
  const mu=u<=1?Math.sin(u*Math.PI/2):.86+.14*Math.exp(-Math.pow((u-1)*2.4,2));
  if(slip>1e-7){fx=cap*mu*sx/slip;fy=cap*mu*sy/slip;}
