@@ -11,7 +11,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.1.44';
+const VERSION='0.1.45';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -150,9 +150,10 @@ async function start(){
   let character=selectedCharacter();let charAsset:pc.Asset;try{charAsset=await load(characters[character].url);}catch(e){console.warn('Character fallback',e);character='iroha';charAsset=await load(characters.iroha.url);localStorage.setItem('next-character','iroha');}
   const model=(charAsset.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity() as pc.Entity;fit(model,person,1.65,true);
   const clips=(charAsset.resource as {animations:pc.Asset[]}).animations as pc.Asset[];
-  const idle=character!=='iroha'?(clips.find(x=>/idle|stand|breath/i.test(x.name))??clips[0]):(clips.find(x=>x.name.includes('01a235df'))??clips[2]??clips[0]);
+  const idle=character==='mana'?undefined:character!=='iroha'?(clips.find(x=>/idle|stand|breath/i.test(x.name))??clips[0]):(clips.find(x=>x.name.includes('01a235df'))??clips[2]??clips[0]);
   model.addComponent('anim',{activate:true});
   if(idle)model.anim!.assignAnimation('ArmsCrossed',idle.resource as pc.AnimTrack);
+  if(character==='mana'){for(const r of model.findComponents('render') as pc.RenderComponent[]){for(const mi of r.meshInstances){const m=mi.material.clone() as pc.StandardMaterial;m.metalness=0;m.metalnessMap=null;m.gloss=.35;m.glossMap=null;m.normalMap=null;m.update();mi.material=m;}}}
   const idleExtras=clips.filter(c=>c!==idle&&/idle|stand|breath|look.?around|arms.?cross|hair|stretch/i.test(c.name)&&!/walk|run|sit|drive|jump|dance/i.test(c.name));
   for(const [i,c] of idleExtras.entries())model.anim!.assignAnimation('IdleExtra'+i,c.resource as pc.AnimTrack);
   let idleWait=8+Math.random()*12,idleRemaining=0;
@@ -162,7 +163,7 @@ async function start(){
   let gesture=-1,gestureTime=0;const gestureBase=new Map<pc.GraphNode,pc.Quat>();let basePersonY=0;
   let seated=false;
   function pose(){seatPose(car,seatAnchor,person,model,selected,rest);}
-  function stand(){gesture=-1;gestureBase.clear();idleWait=8+Math.random()*12;idleRemaining=0;person.reparent(car);for(const [n,q] of rest)n.setLocalRotation(q);const b=bounds(vehicle);person.setLocalPosition((b?.halfExtents.x??.9)+.65,0,selected==='SR14'?-.20:-.15);person.setLocalEulerAngles(0,160,0);model.anim!.enabled=true;if(idle)model.anim!.baseLayer?.play('ArmsCrossed');}
+  function stand(){gesture=-1;gestureBase.clear();idleWait=8+Math.random()*12;idleRemaining=0;person.reparent(car);for(const [n,q] of rest)n.setLocalRotation(q);const b=bounds(vehicle);person.setLocalPosition((b?.halfExtents.x??.9)+.65,0,selected==='SR14'?-.20:-.15);person.setLocalEulerAngles(0,160,0);model.anim!.enabled=character!=='mana';if(character==='mana')manaStand();else if(idle)model.anim!.baseLayer?.play('ArmsCrossed');}
   stand();ride.disabled=false;status.textContent=selected+' / '+characters[character].name;
   ride.addEventListener('click',()=>{seated=!seated;if(seated){gesture=-1;gestureBase.clear();model.anim!.enabled=false;pose();ride.textContent='降車';}else{stand();ride.textContent='乗車';}});
   void applyCustom(app,vehicle,car,readCustom(selected),selected);
@@ -316,7 +317,8 @@ async function start(){
   canvas.addEventListener('pointerdown',e=>{if(!hidden)return;hidden=false;for(const el of ui)el.style.display=displays.get(el)??'';e.stopImmediatePropagation();},{capture:true});
   let yaw=145,pitch=5,dist=5.8;let introActive=false;
 
-  const bone=(name:string)=>model.findByName('mixamorig:'+name)??model.findByName('mixamorig'+name);
+  function bone(name:string){return model.findByName('mixamorig:'+name)??model.findByName('mixamorig'+name);}
+  function manaStand(){const up=person.getRotation().transformVector(new pc.Vec3(0,1,0)),right=person.getRotation().transformVector(new pc.Vec3(1,0,0)),forward=person.getRotation().transformVector(new pc.Vec3(0,0,1));for(const side of ['Left','Right']){const a=bone(side+'Arm'),e=bone(side+'ForeArm');if(!a||!e)continue;const sign=Math.sign(a.getPosition().clone().sub(bone('Spine')?.getPosition()??person.getPosition()).dot(right))||1;aimBone(side+'Arm',side+'ForeArm',a.getPosition().clone().sub(up.clone().mulScalar(.30)).add(right.clone().mulScalar(sign*.07)),1);aimBone(side+'ForeArm',side+'Hand',e.getPosition().clone().sub(up.clone().mulScalar(.26)).add(forward.clone().mulScalar(.035)),1);}}
   function finishGesture(){if(gesture<0)return;for(const [n,q] of gestureBase)n.setLocalRotation(q);gestureBase.clear();gesture=-1;person.setLocalPosition(person.getLocalPosition().x,basePersonY,person.getLocalPosition().z);if(!seated){model.anim!.enabled=true;if(idle)model.anim!.baseLayer?.play('ArmsCrossed');}idleWait=8+Math.random()*12;}
   function turnBone(name:string,axis:pc.Vec3,angle:number){const n=bone(name);if(!n)return;const q=new pc.Quat().setFromAxisAngle(axis,angle);n.setRotation(q.mul(n.getRotation().clone()));}
   function aimBone(name:string,child:string,target:pc.Vec3,w:number){const n=bone(name),c=bone(child);if(!n||!c)return;const a=c.getPosition().clone().sub(n.getPosition()).normalize(),b=target.clone().sub(n.getPosition()).normalize();const axis=new pc.Vec3().cross(a,b);if(axis.lengthSq()<1e-8)return;turnBone(name,axis.normalize(),Math.acos(pc.math.clamp(a.dot(b),-1,1))*180/Math.PI*w);}
