@@ -114,8 +114,8 @@ const roadRpm=Math.abs(speed)/tireRadius*30/Math.PI;
 shiftLeft=Math.max(0,shiftLeft-dt);shiftCooldown=Math.max(0,shiftCooldown-dt);
 if(!waiting&&!hand&&shiftLeft===0&&shiftCooldown===0){
  const rpm=roadRpm*ratios[gear]*finalDrive;
- if(rpm>7700&&gear<ratios.length-1&&throttle){gear++;shiftLeft=.20;shiftCooldown=.65;}
- else if(gear>0&&rpm<(throttle?3900:2100)&&roadRpm*ratios[gear-1]*finalDrive<7400){gear--;shiftLeft=.16;shiftCooldown=.65;}
+ if((motorOmega*30/Math.PI>7650||rpm>7700)&&gear<ratios.length-1&&throttle){gear++;shiftLeft=.20;shiftCooldown=.65;}
+ else if(gear>0&&motorOmega*30/Math.PI<(throttle?3900:2100)&&rpm<(throttle?3900:2100)&&roadRpm*ratios[gear-1]*finalDrive<7400){gear--;shiftLeft=.16;shiftCooldown=.65;}
 }
 const ratio=ratios[gear]*finalDrive,curve=[[900,180],[2000,260],[3000,380],[4000,500],[5000,540],[6000,530],[7000,501.68],[7800,440],[8200,390]];
 const steps=Math.max(1,Math.ceil(dt/.001)),h=dt/steps,rad=tireRadius,I=2.8;
@@ -123,8 +123,8 @@ for(let sub=0;sub<steps;sub++){
  const rpm=motorOmega*30/Math.PI;let torque=curve[0][1];
  for(let j=1;j<curve.length;j++){const [a,b]=curve[j-1],[c,d]=curve[j];if(rpm>=a)torque=b+(d-b)*Math.min(1,(rpm-a)/(c-a));}
  torque=Math.min(torque*spec.power/367749,spec.power/Math.max(1,motorOmega));
- const gas=throttle?Math.max(0,Math.min(1,(8300-rpm)/600)):0;
- const combustion=torque*gas-(18+motorOmega*.055)+Math.max(0,(900-rpm)*.22);
+ const gas=throttle?(shiftLeft>0?.12:Math.max(0,Math.min(1,(8300-rpm)/600))):0;
+ const combustion=torque*gas-(18+motorOmega*.055)-(shiftLeft>0?Math.max(0,motorOmega-roadRpm*ratio*Math.PI/30)*1.8:0)+Math.max(0,(900-rpm)*.22);
  const engage=!hand&&!waiting&&!reversing&&shiftLeft===0;
  clutchEngagement=engage?Math.min(1,clutchEngagement+h*3):0;
  const shaft=(omega[0]+omega[1])/2*ratio;
