@@ -154,7 +154,7 @@ for(let sub=0;sub<steps;sub++){
  brush[i]+= (c.lat/denom-brush[i])*(1-Math.exp(-h*Math.max(5,Math.abs(c.long))/.40));
  const sy=-brush[i],slip=Math.hypot(sx,sy),u=slip/(.18/1.05);
  const mu=u<=1?Math.sin(u*Math.PI/2):.86+.14*Math.exp(-Math.pow((u-1)*3.2,2));
- if(slip>1e-7){fx=cap*mu*sx/slip;fy=cap*mu*sy/slip;}
+ if(slip>1e-7){fx=cap*mu*sx/slip;const lateralRetention=rear?1-.15*Math.max(0,Math.min(1,(rearSlipAngle-15)/15)):1;fy=cap*mu*sy/slip*lateralRetention;}
  c.fx+=fx/steps;c.fy+=fy/steps;
  }
  if(!(hand&&rear)){let w=omega[i]+h*(drive-fx*rad-omega[i]*.08)/I;w=Math.sign(w)*Math.max(0,Math.abs(w)-h*brakeTorque/I);omega[i]=Math.max(-100,Math.min(450,w));}
