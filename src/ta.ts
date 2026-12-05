@@ -26,7 +26,7 @@ if(akina){
  for(const r of course.findComponents('render') as pc.RenderComponent[])for(const mi of r.meshInstances){
  const label=mi.node.name;const road=/^(\d+)ROAD$/i.exec(label);if(road)roads.push({id:Number(road[1]),p:mi.aabb.center.clone()});
  if(!road&&!/^(\d+)(WALL|RMBRD)/i.test(label))continue;
- const node=new pc.GraphNode(label);node.setPosition(mi.node.getPosition());node.setRotation(mi.node.getRotation());node.setLocalScale(mi.node.getWorldTransform().getScale());collisionModel.graph.addChild(node);collisionModel.meshInstances.push(new pc.MeshInstance(mi.mesh,mi.material,node));
+ if(!mi.mesh)continue;const node=new pc.GraphNode(label);node.setPosition(mi.node.getPosition());node.setRotation(mi.node.getRotation());node.setLocalScale(mi.node.getWorldTransform().getScale());collisionModel.graph.addChild(node);collisionModel.meshInstances.push(new pc.MeshInstance(mi.mesh,mi.material,node));
  }
  const collider=new pc.Entity('Akina actual mesh collision');app.root.addChild(collider);collider.addComponent('collision',{type:'mesh',model:collisionModel});collider.addComponent('rigidbody',{type:'static',friction:1});
  const ordered=roads.filter(r=>r.id>=2&&r.id<=43&&r.id!==24).sort((a,b)=>a.id-b.id);if(ordered.length<30)throw new Error('Akina road meshes missing');
