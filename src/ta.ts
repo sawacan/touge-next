@@ -183,7 +183,11 @@ if(arcade&&driftMix>0){
  const desiredBeta=sign*(hand? .66:Math.max(.20,Math.min(.62,.43-counterInput*(counterInput>0?.09:.17))));
  const yaw=rb.angularVelocity.dot(groundNormal);
  const travelYaw=contacts.reduce((sum,c)=>sum+c.r.clone().mulScalar(c.fy).add(c.f.clone().mulScalar(c.fx)).dot(new pc.Vec3().cross(groundNormal,travel)),0)/(mass*Math.max(5,Math.abs(speed)));
- const returning=Math.abs(beta)>Math.abs(desiredBeta);const desiredYaw=travelYaw+(beta-desiredBeta)*(returning?1.65:2.8);
+ // Drift line control: lateral acceleration perpendicular to travel, applied at COM.
+ const lineAccel=direction*3.2*driftMix*Math.min(1,Math.abs(speed)/12);
+ const travelRight=new pc.Vec3().cross(groundNormal,travel).normalize();
+ rb.applyForce(travelRight.clone().mulScalar(mass*lineAccel));
+ const returning=Math.abs(beta)>Math.abs(desiredBeta);const desiredYaw=travelYaw+lineAccel/Math.max(5,vel.dot(travel))+(beta-desiredBeta)*(returning?1.65:2.8);
  const yawAccel=Math.max(-5,Math.min(5,(desiredYaw-yaw)*5));
  rb.applyTorque(groundNormal.clone().mulScalar(yawAccel*inertiaY*driftMix));
 }
