@@ -180,7 +180,7 @@ let aligning=0;for(const c of contacts)if(c.k>=2){const slip=Math.hypot((omega[c
 const arcade=name==='RB34'&&!waiting&&!reversing&&speed>3&&contacts.length>=3;
 const driftMix=arcade?Math.max(0,Math.min(1,(Math.abs(slipAngle)-8)/22))*Math.min(1,(speed-3)/5):0;
 const groundNormal=V(0,0,0);for(const c of contacts)groundNormal.add(c.normal);if(groundNormal.lengthSq()>1e-6)groundNormal.normalize();else groundNormal.copy(up);
-const travel=vel.clone().sub(groundNormal.clone().mulScalar(vel.dot(groundNormal)));if(travel.lengthSq()>1e-6)travel.normalize();const poweredArcade=arcade&&throttle&&!brake&&!hand;const slopeRelief=poweredArcade?Math.min(.975,Math.max(0,travel.y*9.81*.45)):0;if(slopeRelief>0)rb.applyForce(travel.clone().mulScalar(mass*slopeRelief));
+const travel=vel.clone().sub(groundNormal.clone().mulScalar(vel.dot(groundNormal)));if(travel.lengthSq()>1e-6)travel.normalize();const poweredArcade=arcade&&throttle&&!brake&&!hand;const slopeRelief=poweredArcade?Math.min(1.30,Math.max(0,travel.y*9.81*.60)):0;if(slopeRelief>0)rb.applyForce(travel.clone().mulScalar(mass*slopeRelief));
 for(const c of contacts){
  if(waiting&&Math.abs(c.long)<1)c.fx=Math.max(-c.load*1.85,Math.min(c.load*1.85,mass*9.81*c.f.y/4-c.long*mass*3));
  const lateralForce=c.r.clone().mulScalar(c.fy);rb.applyForce(lateralForce,c.arm);const pitchArm=c.arm.clone().sub(up.clone().mulScalar(.08));const deepDrive=Math.max(0,Math.min(1,(Math.abs(slipAngle)-30)/20));const redirect=c.k<2&&throttle&&c.fx>0?driftMix*(.43+.15*deepDrive):0;
