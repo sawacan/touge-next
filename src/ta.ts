@@ -28,6 +28,7 @@ if(akina){
  
  for(const r of course.findComponents('render') as pc.RenderComponent[])for(const mi of r.meshInstances){
  const label=mi.node.name;const road=/^(\d+)ROAD$/i.exec(label);if(road)roads.push({id:Number(road[1]),p:mi.aabb.center.clone()});
+ if(road){mi.material=asphalt;asphalt.cull=pc.CULLFACE_NONE;asphalt.update();}
  if(!road&&!/^(\d+)(WALL|RMBRD)/i.test(label))continue;
  if(!mi.mesh||!mi.material)continue;const positions:number[]=[],indices:number[]=[];mi.mesh.getPositions(positions);mi.mesh.getIndices(indices);if(!positions.length||!indices.length)continue;
  const world=mi.node.getWorldTransform();for(let i=0;i<positions.length;i+=3){const p=world.transformPoint(V(positions[i],positions[i+1],positions[i+2]));positions[i]=p.x;positions[i+1]=p.y;positions[i+2]=p.z;}
