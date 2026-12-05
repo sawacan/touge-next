@@ -25,3 +25,12 @@ export function headlights(car:pc.Entity,is33:boolean){
  const mat=new pc.StandardMaterial();mat.diffuse=new pc.Color(.8,.8,.75);mat.emissive=new pc.Color(1,.94,.82);mat.emissiveIntensity=5;mat.update();glow.addComponent('render',{type:'sphere',material:mat,castShadows:false});
  }
 }
+
+// Keep character textures and normal detail, but suppress plastic-like reflections.
+export function characterMatte(model:pc.Entity){
+ const cache=new Map<pc.Material,pc.StandardMaterial>();
+ for(const r of model.findComponents('render') as pc.RenderComponent[])for(const mi of r.meshInstances){
+  const source=mi.material;if(!(source instanceof pc.StandardMaterial))continue;
+  let m=cache.get(source);if(!m){m=source.clone() as pc.StandardMaterial;const label=(source.name+' '+mi.node.name).toLowerCase();const hair=/hair|髪/.test(label),skin=/skin|face|肌/.test(label),eye=/eye|iris/.test(label);m.useMetalness=true;m.metalness=0;m.metalnessMap=null;m.glossMap=null;m.gloss=eye?.35:hair?.22:skin?.15:.10;m.specular=new pc.Color(.16,.16,.16);m.clearCoat=0;m.reflectivity=.12;m.update();cache.set(source,m);}mi.material=m;
+ }
+}
