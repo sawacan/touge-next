@@ -26,9 +26,13 @@ if(akina){
  for(const r of course.findComponents('render') as pc.RenderComponent[])for(const mi of r.meshInstances){
  const label=mi.node.name;const road=/^(\d+)ROAD$/i.exec(label);if(road)roads.push({id:Number(road[1]),p:mi.aabb.center.clone()});
  if(!road&&!/^(\d+)(WALL|RMBRD)/i.test(label))continue;
- if(!mi.mesh||!mi.material)continue;const node=new pc.GraphNode(label);node.setPosition(mi.node.getPosition());node.setRotation(mi.node.getRotation());node.setLocalScale(mi.node.getWorldTransform().getScale());collisionModel.graph.addChild(node);collisionModel.meshInstances.push(new pc.MeshInstance(mi.mesh,mi.material,node));
+ if(!mi.mesh||!mi.material)continue;const positions:number[]=[],indices:number[]=[];mi.mesh.getPositions(positions);mi.mesh.getIndices(indices);if(!positions.length||!indices.length)continue;
+ const world=mi.node.getWorldTransform();for(let i=0;i<positions.length;i+=3){const p=world.transformPoint(V(positions[i],positions[i+1],positions[i+2]));positions[i]=p.x;positions[i+1]=p.y;positions[i+2]=p.z;}
+ const mesh=new pc.Mesh(app.graphicsDevice);mesh.setPositions(positions);mesh.setIndices(indices);mesh.update();
+ collisionModel.meshInstances.push(new pc.MeshInstance(mesh,mi.material,collisionModel.graph));
  }
  const collider=new pc.Entity('Akina actual mesh collision');app.root.addChild(collider);collider.addComponent('collision',{type:'mesh',model:collisionModel});collider.addComponent('rigidbody',{type:'static',friction:1});
+ await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
  const ordered=roads.filter(r=>r.id>=2&&r.id<=43&&r.id!==24).sort((a,b)=>a.id-b.id);if(ordered.length<30)throw new Error('Akina road meshes missing');
  for(let i=0;i<ordered.length-1;i++){const a=ordered[i].p,b=ordered[i+1].p;const n=Math.max(1,Math.ceil(a.distance(b)/4));for(let k=0;k<n;k++){path.push(a.clone().lerp(a,b,k/n));widths.push(8);}}path.push(ordered[ordered.length-1].p);widths.push(8);startIndex=2;finishIndex=path.length-1;
  for(let i=0;i<path.length;i++){const p=path[i];const hit=app.systems.rigidbody!.raycastFirst(p.clone().add(V(0,12,0)),p.clone().sub(V(0,12,0)));if(hit)p.y=hit.point.y;}
