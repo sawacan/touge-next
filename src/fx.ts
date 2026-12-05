@@ -8,7 +8,7 @@ export function cinematic(app:pc.Application,camera:pc.Entity,race:boolean){
  const frame=new pc.CameraFrame(app,camera.camera!);
  frame.rendering.toneMapping=pc.TONEMAP_ACES;
  frame.rendering.renderTargetScale=1;
- frame.bloom.intensity=animeMode()?.055:.035;
+ frame.bloom.intensity=animeMode()?.055:((localStorage.getItem('next-fx')??'on')==='on'?.012:.035);
  frame.ssao.type=animeMode()?pc.SSAOTYPE_NONE:pc.SSAOTYPE_COMBINE;
  if(animeMode()){frame.rendering.samples=localStorage.getItem('next-fx')==='toon'?2:4;frame.grading.enabled=false;}
  if(filmMode()){frame.grading.enabled=false;frame.bloom.intensity=.028;}
