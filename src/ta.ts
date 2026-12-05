@@ -102,7 +102,7 @@ for(const z of [-wb/2,wb/2])for(const x of [-(spec.width/2-.16),spec.width/2-.16
  if(!hit){brush[i]=0;longBrush[i]=NaN;continue;}
  const normal=hit.normal,contact=hit.point.clone().sub(pos),pv=vel.clone().add(new pc.Vec3().cross(rb.angularVelocity,contact));
  const compression=.49-origin.distance(hit.point);
- const load=Math.max(0,Math.min(mass*15,compression*mass*24-pv.dot(normal)*mass*2.3));
+ const load=Math.max(0,Math.min(mass*15,compression*mass*24-pv.dot(normal)*mass*(name==='RB34'?2.65:2.3)));
  const f=new pc.Quat().setFromAxisAngle(up,z>0?steeringAngle(steer):0).transformVector(forward);
  f.sub(normal.clone().mulScalar(f.dot(normal))).normalize();
  const r=new pc.Vec3().cross(normal,f).normalize(),long=pv.dot(f),lat=pv.dot(r);
@@ -152,7 +152,7 @@ for(let sub=0;sub<steps;sub++){
  const rawLongSlip=(omega[i]*rad-c.long)/denom;
  const lateralBlend=Math.max(0,Math.min(1,(rearSlipAngle-10)/15));
  const spinRecovery=Math.max(0,Math.min(1,(Math.abs(rawLongSlip)-.20)/.40));
- const longitudinalSensitivity=rear?(name==='RB34'?.65+lateralBlend*(.10+.10*spinRecovery):.65-lateralBlend*(.30-.30*spinRecovery)):1;
+ const longitudinalSensitivity=rear?(name==='RB34'?.65+lateralBlend*(.10+.10*spinRecovery)+.12*Math.max(0,Math.min(1,(rearSlipAngle-30)/20)):.65-lateralBlend*(.30-.30*spinRecovery)):1;
  const targetSx=rawLongSlip*longitudinalSensitivity;if(!Number.isFinite(longBrush[i])||hand&&rear||brakePressure>.01||reversing||waiting)longBrush[i]=targetSx;else longBrush[i]+=(targetSx-longBrush[i])*(1-Math.exp(-h*Math.max(5,Math.abs(c.long))/.15));const sx=longBrush[i]*targetSx>0?longBrush[i]:targetSx;
  const lateralTarget=c.lat/denom;const building=Math.abs(lateralTarget)>Math.abs(brush[i])&&lateralTarget*brush[i]>=0;const lateralLength=name==='RB34'&&rear?(building?.55:.40):.40;brush[i]+=(lateralTarget-brush[i])*(1-Math.exp(-h*Math.max(5,Math.abs(c.long))/lateralLength));
  const sy=-brush[i],slip=Math.hypot(sx,sy),u=slip/(.18/1.05);
@@ -173,7 +173,7 @@ const groundNormal=V(0,0,0);for(const c of contacts)groundNormal.add(c.normal);i
 const travel=vel.clone().sub(groundNormal.clone().mulScalar(vel.dot(groundNormal)));if(travel.lengthSq()>1e-6)travel.normalize();
 for(const c of contacts){
  if(waiting&&Math.abs(c.long)<1)c.fx=Math.max(-c.load*1.85,Math.min(c.load*1.85,mass*9.81*c.f.y/4-c.long*mass*3));
- rb.applyForce(c.r.clone().mulScalar(c.fy),c.arm);const pitchArm=c.arm.clone().sub(up.clone().mulScalar(.08));const redirect=c.k<2&&throttle&&c.fx>0?driftMix*.50:0;
+ rb.applyForce(c.r.clone().mulScalar(c.fy),c.arm);const pitchArm=c.arm.clone().sub(up.clone().mulScalar(.08));const deepDrive=Math.max(0,Math.min(1,(Math.abs(slipAngle)-30)/20));const redirect=c.k<2&&throttle&&c.fx>0?driftMix*(.50+.15*deepDrive):0;
  const driveDirection=c.f.clone().mulScalar(1-redirect).add(travel.clone().mulScalar(redirect)).normalize();
  rb.applyForce(driveDirection.mulScalar(c.fx),pitchArm);
 }
