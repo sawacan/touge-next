@@ -180,10 +180,10 @@ for(const c of contacts){
 if(arcade&&driftMix>0){
  const beta=slipAngle*Math.PI/180,sign=Math.sign(beta);
  const counterInput=direction*sign;
- const desiredBeta=sign*(hand? .66:Math.max(.20,Math.min(.62,.43-counterInput*.17)));
+ const desiredBeta=sign*(hand? .66:Math.max(.20,Math.min(.62,.43-counterInput*(counterInput>0?.09:.17))));
  const yaw=rb.angularVelocity.dot(groundNormal);
  const travelYaw=contacts.reduce((sum,c)=>sum+c.r.clone().mulScalar(c.fy).add(c.f.clone().mulScalar(c.fx)).dot(new pc.Vec3().cross(groundNormal,travel)),0)/(mass*Math.max(5,Math.abs(speed)));
- const desiredYaw=travelYaw+(beta-desiredBeta)*2.8;
+ const returning=Math.abs(beta)>Math.abs(desiredBeta);const desiredYaw=travelYaw+(beta-desiredBeta)*(returning?1.65:2.8);
  const yawAccel=Math.max(-5,Math.min(5,(desiredYaw-yaw)*5));
  rb.applyTorque(groundNormal.clone().mulScalar(yawAccel*inertiaY*driftMix));
 }
