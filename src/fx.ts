@@ -34,3 +34,20 @@ export function characterMatte(model:pc.Entity){
   let m=cache.get(source);if(!m){m=source.clone() as pc.StandardMaterial;const label=(source.name+' '+mi.node.name).toLowerCase();const hair=/hair|髪/.test(label),skin=/skin|face|肌/.test(label),eye=/eye|iris/.test(label);m.useMetalness=false;m.metalness=0;m.metalnessMap=null;m.glossMap=null;m.gloss=eye?.22:hair?.10:skin?.06:.04;m.specularMap=null;m.specular=new pc.Color(.025,.025,.025);m.useMetalnessSpecularColor=false;m.clearCoat=0;m.reflectivity=0;m.useSkybox=false;m.specularityFactor=0;m.update();cache.set(source,m);}mi.material=m;
  }
 }
+
+// HDR equirectangular environment: linear floating-point sky and sun.
+export function naturalEnvironment(app:pc.Application,race:boolean){
+ if((localStorage.getItem('next-fx')??'on')!=='on')return;
+ try{
+ const w=512,h=256;const texture=new pc.Texture(app.graphicsDevice,{width:w,height:h,format:pc.PIXELFORMAT_RGBA32F,mipmaps:false});
+ const data=texture.lock() as Float32Array;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+ const lat=(.5-(y+.5)/h)*Math.PI,lon=((x+.5)/w-.5)*2*Math.PI;
+ const sy=Math.sin(lat),sx=Math.cos(lat)*Math.cos(lon),sz=Math.cos(lat)*Math.sin(lon);
+ const t=Math.max(0,sy),sun=Math.pow(Math.max(0,sx*.45+sy*.72+sz*.53),900)*18;
+ const cloud=Math.max(0,Math.sin(lon*5+Math.sin(lat*13)*2)*Math.cos(lat*17+lon*2)-.48)*Math.max(0,1-Math.abs(t-.35)*3)*.7;
+ const i=(y*w+x)*4;data[i]=sy<0?.10:.42-.24*t+cloud+sun;data[i+1]=sy<0?.12:.56-.20*t+cloud+sun*.87;data[i+2]=sy<0?.10:.75-.12*t+cloud+sun*.68;data[i+3]=1;
+ }
+ texture.unlock();const source=pc.EnvLighting.generateLightingSource(texture);app.scene.envAtlas=pc.EnvLighting.generateAtlas(source);if(race){app.scene.skybox=pc.EnvLighting.generateSkyboxCubemap(texture);app.scene.skyboxIntensity=.75;}source.destroy();texture.destroy();
+ }catch(e){console.warn('HDR environment fallback',e);}
+}
