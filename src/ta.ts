@@ -19,7 +19,10 @@ const mat=(r:number,g:number,b:number)=>{const m=new pc.StandardMaterial();m.dif
 function box(n:string,p:pc.Vec3,size:pc.Vec3,q:pc.Quat,m:pc.StandardMaterial,solid=false){const e=new pc.Entity(n);app.root.addChild(e);e.setPosition(p);e.setRotation(q);const visual=new pc.Entity();e.addChild(visual);visual.setLocalScale(size);visual.addComponent('render',{type:'box',material:m});if(solid){e.addComponent('collision',{type:'box',halfExtents:size.clone().mulScalar(.5)});e.addComponent('rigidbody',{type:'static',friction:1});}return e;}
 const path:pc.Vec3[]=[];const widths:number[]=[];let startIndex=0,finishIndex=0;
 if(akina){
- const asset=await new Promise<pc.Asset>((resolve,reject)=>app.assets.loadFromUrl('https://raw.githubusercontent.com/sawacan/touge-next/main/akina_2017_light.glb','container',(e,a)=>e||!a?reject(e):resolve(a)));
+ const parts=await Promise.all([1,2,3].map(async n=>{const response=await fetch('https://raw.githubusercontent.com/sawacan/touge-next/main/akina_2017_part'+n+'.bin');if(!response.ok)throw new Error('Akina part '+n+': HTTP '+response.status);return response.arrayBuffer();}));
+ const blob=new Blob(parts,{type:'model/gltf-binary'});const header=new DataView(await blob.slice(0,12).arrayBuffer());if(header.getUint32(0,true)!==0x46546c67||header.getUint32(8,true)!==blob.size)throw new Error('Akina GLB parts invalid');
+ const url=URL.createObjectURL(blob);const asset=new pc.Asset('akina.glb','container',{url,filename:'akina.glb'});app.assets.add(asset);
+ try{await new Promise<void>((resolve,reject)=>{asset.ready(()=>resolve());asset.once('error',reject);app.assets.load(asset);});}finally{URL.revokeObjectURL(url);}
  const resource=asset.resource as {instantiateRenderEntity():pc.Entity,instantiateModelEntity():pc.Entity};const course=resource.instantiateRenderEntity();app.root.addChild(course);
  const roads:{id:number,p:pc.Vec3}[]=[];
  
