@@ -3,7 +3,7 @@ import {characters,selectedCharacter} from './characters';
 import * as pc from 'playcanvas';
 import './style.css';
 import {cars,fitCar,toonShade} from './cars';
-import {cinematic,realMode,animeMode,filmMode,characterMatte} from './fx';
+import {cinematic,realMode,animeMode,filmMode,characterMatte,naturalEnvironment} from './fx';
 import {seatPose} from './seat';
 import {race,controls} from './ta';
 document.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('selectstart',e=>e.preventDefault());document.addEventListener('dragstart',e=>e.preventDefault());document.addEventListener('selectionchange',()=>{const s=window.getSelection();if(s&&!s.isCollapsed)s.removeAllRanges();});
@@ -11,7 +11,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.4.19';
+const VERSION='0.4.20';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -37,7 +37,7 @@ async function start(){
   const camera=new pc.Entity('garage-camera');
   camera.addComponent('camera',{clearColor:new pc.Color(.018,.025,.043),fov:51,nearClip:.1,farClip:130});app.root.addChild(camera);if(localStorage.getItem('next-fx')!=='off')camera.camera!.toneMapping=pc.TONEMAP_ACES;
   const sun=new pc.Entity('key-light');sun.addComponent('light',{type:'directional',intensity:2,castShadows:true,shadowResolution:2048,shadowBias:.2,normalOffsetBias:.05,shadowDistance:18,color:filmMode()?new pc.Color(1,.97,.92):new pc.Color(.94,.95,1)});sun.setEulerAngles(50,30,0);app.root.addChild(sun);
-  if(realMode()&&!physicsTest){sun.light!.intensity=animeMode()?(raceName?1.15:1.35):(raceName?1.35:1.25);sun.light!.shadowDistance=raceName?75:24;cinematic(app,camera,!!raceName);}
+  if(realMode()&&!physicsTest){sun.light!.intensity=animeMode()?(raceName?1.15:1.35):(raceName?1.35:1.25);sun.light!.shadowDistance=raceName?75:24;cinematic(app,camera,!!raceName);naturalEnvironment(app,!!raceName);if(raceName&&(localStorage.getItem('next-fx')??'on')==='on'){sun.light!.numCascades=3;sun.light!.shadowDistance=95;sun.light!.normalOffsetBias=.025;}}
   const fill=new pc.Entity('fill-light');fill.addComponent('light',{type:'omni',intensity:animeMode()?.30:realMode()?.30:.85,range:10,color:new pc.Color(1,.4,.19)});fill.setPosition(-3,3,1);app.root.addChild(fill);
   function mat(rgb:[number,number,number],metal=.3,gloss=.7){const m=new pc.StandardMaterial();m.diffuse=new pc.Color(...rgb);m.useMetalness=true;m.metalness=metal;m.gloss=gloss;m.update();return m;}
   const floor=mat([.11,.13,.17],.4,.75),body=mat([.16,.18,.23],.85,.9),glass=mat([.025,.05,.075],.4,.93),tire=mat([.012,.014,.017],.02,.2),alloy=mat([.28,.31,.35],.85,.9),orange=mat([.9,.2,.045],.3,.7);
