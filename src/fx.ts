@@ -31,7 +31,7 @@ export function characterMatte(model:pc.Entity){
  const cache=new Map<pc.Material,pc.StandardMaterial>();
  for(const r of model.findComponents('render') as pc.RenderComponent[])for(const mi of r.meshInstances){
   const source=mi.material;if(!(source instanceof pc.StandardMaterial))continue;
-  let m=cache.get(source);if(!m){m=source.clone() as pc.StandardMaterial;const label=(source.name+' '+mi.node.name).toLowerCase();const hair=/hair|髪/.test(label),skin=/skin|face|肌/.test(label),eye=/eye|iris/.test(label);m.useMetalness=false;m.metalness=0;m.metalnessMap=null;m.glossMap=null;m.gloss=eye?.22:hair?.10:skin?.06:.04;m.specularMap=null;m.specular=new pc.Color(.025,.025,.025);m.useMetalnessSpecularColor=false;m.clearCoat=0;m.reflectivity=0;m.useSkybox=false;m.specularityFactor=0;m.update();cache.set(source,m);}mi.material=m;
+  let m=cache.get(source);if(!m){m=source.clone() as pc.StandardMaterial;const label=(source.name+' '+mi.node.name).toLowerCase();const hair=/hair|髪/.test(label),skin=/skin|face|肌/.test(label),eye=/eye|iris/.test(label);m.useMetalness=false;m.metalness=0;m.metalnessMap=null;m.glossMap=null;m.gloss=eye?.22:hair?.10:skin?.06:.04;m.specularMap=null;m.specular=new pc.Color(.025,.025,.025);m.useMetalnessSpecularColor=false;m.clearCoat=0;m.reflectivity=0;m.useSkybox=false;m.specularityFactor=eye?.35:hair?.16:0;m.gloss=eye?.65:hair?.42:.12;m.specular=new pc.Color(eye?.35:hair?.12:.025,eye?.35:hair?.12:.025,eye?.35:hair?.12:.025);m.ambient=new pc.Color(1,1,1);m.emissive=m.diffuse.clone();m.emissiveMap=m.diffuseMap;m.emissiveIntensity=skin?.38:hair?.24:.22;m.update();cache.set(source,m);}mi.material=m;
  }
 }
 
