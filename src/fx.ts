@@ -3,13 +3,13 @@ export function filmMode(){return localStorage.getItem('next-fx')==='film';}
 export function animeMode(){return ['anime','toon'].includes(localStorage.getItem('next-fx')??'');}
 export function realMode(){return localStorage.getItem('next-fx')!=='off';}
 const cinematicFrames=new WeakMap<pc.Entity,pc.CameraFrame>();
-export function replayQuality(camera:pc.Entity,active:boolean){const frame=cinematicFrames.get(camera);if(!frame)return;frame.rendering.renderTargetScale=active?1:((localStorage.getItem('next-fx')??'on')==='on'?.90:1);frame.bloom.intensity=active?(animeMode()?.055:filmMode()?.028:.022):(animeMode()?.055:filmMode()?.028:((localStorage.getItem('next-fx')??'on')==='on'?.012:.035));frame.update();}
+export function replayQuality(camera:pc.Entity,active:boolean){const frame=cinematicFrames.get(camera);if(!frame)return;frame.rendering.renderTargetScale=1;frame.bloom.intensity=active?(animeMode()?.055:filmMode()?.028:.022):(animeMode()?.055:filmMode()?.028:((localStorage.getItem('next-fx')??'on')==='on'?.012:.035));frame.update();}
 export function cinematic(app:pc.Application,camera:pc.Entity,race:boolean){
  if(!realMode())return;
  try{
  const frame=new pc.CameraFrame(app,camera.camera!);
  frame.rendering.toneMapping=pc.TONEMAP_ACES;
- frame.rendering.renderTargetScale=race&&(localStorage.getItem('next-fx')??'on')==='on'?.90:1;
+ frame.rendering.renderTargetScale=1;
  frame.bloom.intensity=animeMode()?.055:((localStorage.getItem('next-fx')??'on')==='on'?.012:.035);
  frame.ssao.type=animeMode()?pc.SSAOTYPE_NONE:pc.SSAOTYPE_COMBINE;
  if(animeMode()){frame.rendering.samples=localStorage.getItem('next-fx')==='toon'?2:4;frame.grading.enabled=false;}
