@@ -23,7 +23,7 @@ if(akina){
  const blob=new Blob(parts,{type:'model/gltf-binary'});const header=new DataView(await blob.slice(0,12).arrayBuffer());if(header.getUint32(0,true)!==0x46546c67||header.getUint32(8,true)!==blob.size)throw new Error('Akina GLB parts invalid');
  const url=URL.createObjectURL(blob);const asset=new pc.Asset('akina.glb','container',{url,filename:'akina.glb'});app.assets.add(asset);
  try{await new Promise<void>((resolve,reject)=>{asset.ready(()=>resolve());asset.once('error',reject);app.assets.load(asset);});}finally{URL.revokeObjectURL(url);}
- const resource=asset.resource as {instantiateRenderEntity():pc.Entity,instantiateModelEntity():pc.Entity};const course=resource.instantiateRenderEntity();app.root.addChild(course);course.setLocalScale(1,1,1);course.getWorldTransform();camera.camera!.farClip=350;app.graphicsDevice.maxPixelRatio=1;
+ const resource=asset.resource as {instantiateRenderEntity():pc.Entity,instantiateModelEntity():pc.Entity};const course=resource.instantiateRenderEntity();app.root.addChild(course);course.setLocalScale(1.15,1.15,1.15);course.getWorldTransform();camera.camera!.farClip=350;app.graphicsDevice.maxPixelRatio=1;
  // Preserve longitudinal scale while expanding lateral offsets around the estimated road axis.
  const renders=course.findComponents('render') as pc.RenderComponent[];
  const axis:{id:number,p:pc.Vec3}[]=[];
@@ -44,16 +44,18 @@ if(akina){
  const bins=new Map<number,{l:number,r:number}>();for(const p of rails){const d=p.clone().sub(origin),t=d.dot(forward),n=d.dot(right);if(t< -60||t>240||Math.abs(d.y)>5||Math.abs(n)>18)continue;const k=Math.round(t/5);let v=bins.get(k);if(!v){v={l:-Infinity,r:Infinity};bins.set(k,v);}if(n<-.8)v.l=Math.max(v.l,n);if(n>.8)v.r=Math.min(v.r,n);}
  for(const [k,v] of bins){if(!Number.isFinite(v.l)||!Number.isFinite(v.r)||v.r-v.l<4||v.r-v.l>15)continue;const p=origin.clone().add(forward.clone().mulScalar(k*5)).add(right.clone().mulScalar((v.l+v.r)/2));const key=Math.floor(p.x/cell)+','+Math.floor(p.z/cell);let list=railSections.get(key);if(!list){list=[];railSections.set(key,list);}list.push({p,n:right});}
  edges.clear();grid.clear();
- function widen(p:pc.Vec3){return p;}
+ function widen(p:pc.Vec3){let best=Infinity,ox=0,oz=0;const gx=Math.floor(p.x/cell),gz=Math.floor(p.z/cell);for(let x=-1;x<=1;x++)for(let z=-1;z<=1;z++)for(const s of sections.get((gx+x)+','+(gz+z))||[]){const dx=p.x-s.p.x,dz=p.z-s.p.z,dy=p.y-s.p.y,n=dx*s.n.x+dz*s.n.z,t=dx*s.n.z-dz*s.n.x;const score=t*t*4+n*n+dy*dy*9;if(score<best){best=score;ox=n*s.n.x;oz=n*s.n.z;}}if(best>=400){for(const s of segments){const t=Math.max(0,Math.min(1,((p.x-s.a.x)*s.dx+(p.z-s.a.z)*s.dz)/(s.dx*s.dx+s.dz*s.dz)));const dx=p.x-s.a.x-t*s.dx,dz=p.z-s.a.z-t*s.dz,dy=p.y-s.a.y-t*(s.b.y-s.a.y),score=dx*dx+dz*dz+dy*dy*9;if(score<best){best=score;const l=Math.hypot(s.dx,s.dz),n=(dx*s.dz-dz*s.dx)/l;ox=n*s.dz/l;oz=-n*s.dx/l;}}}const f=best<400?Math.max(0,Math.min(1,(20-Math.sqrt(best))/8)):0;p.x=p.x*1/1.15+ox*(.40/1.15)*f;p.z=p.z*1/1.15+oz*(.40/1.15)*f;return p;}
+ const changed=new Set<pc.Mesh>();
+ for(const r of renders)for(const mi of r.meshInstances){const mesh=mi.mesh;if(!mesh||changed.has(mesh))continue;changed.add(mesh);const pos:number[]=[];mesh.getPositions(pos);if(!pos.length)continue;const world=mi.node.getWorldTransform(),inv=world.clone().invert();for(let i=0;i<pos.length;i+=3){const p=inv.transformPoint(widen(world.transformPoint(V(pos[i],pos[i+1],pos[i+2]))));pos[i]=p.x;pos[i+1]=p.y;pos[i+2]=p.z;}mesh.setPositions(pos);mesh.update();}
  const roads:{id:number,p:pc.Vec3}[]=[];const boundary=new Map<string,{a:pc.Vec3,b:pc.Vec3,inside:pc.Vec3,count:number}>();
  
  for(const r of course.findComponents('render') as pc.RenderComponent[])for(const mi of r.meshInstances){
  r.castShadows=false;const label=mi.node.name;const road=/^(\d+)ROAD$/i.exec(label);if(road)roads.push({id:Number(road[1]),p:mi.aabb.center.clone()});
- if(road){const original=mi.material;if(original instanceof pc.StandardMaterial){const m=original.clone();mi.material=m;m.cull=pc.CULLFACE_NONE;m.useMetalness=false;m.metalness=0;m.gloss=.2;m.diffuse=new pc.Color(.65,.65,.65);m.emissive=new pc.Color(.09,.09,.09);m.emissiveMap=null;m.emissiveIntensity=night?1:0;m.update();}}else if(/GROUND|TERRAIN|BANK|GRASS|DIRT|SAND|GRAVEL|ROCK/i.test(label)){const m=mi.material;if(m instanceof pc.StandardMaterial){m.cull=pc.CULLFACE_NONE;m.update();}}
- const ditch=/DITCH|GUTTER|DRAIN|MIZO/i.test(label);const marking=/ZEBRA|STRIPE|MARK|PAINT|LINE|RUMBLE|SLOW|HATCH/i.test(label);const rail=/GUARD|RAIL|ARMCO|RMBRD/i.test(label+' '+(mi.material?.name||''));if(!road)continue;
+ if(road){const original=mi.material;const m=original instanceof pc.StandardMaterial?original.clone():original;mi.material=m;if(m instanceof pc.StandardMaterial){m.cull=pc.CULLFACE_NONE;if((localStorage.getItem('next-fx')??'on')==='on'){m.gloss=.32;m.useMetalness=false;m.reflectivity=.22;if(m.diffuseMap)m.diffuseMap.anisotropy=Math.min(4,app.graphicsDevice.maxAnisotropy);}m.update();}else{mi.material=asphalt;asphalt.cull=pc.CULLFACE_NONE;asphalt.update();}}else if(/GROUND|TERRAIN|BANK|GRASS|DIRT|SAND|GRAVEL|ROCK/i.test(label)){const m=mi.material;if(m instanceof pc.StandardMaterial){m.cull=pc.CULLFACE_NONE;m.update();}}
+ const ditch=/DITCH|GUTTER|DRAIN|MIZO/i.test(label);const marking=/ZEBRA|STRIPE|MARK|PAINT|LINE|RUMBLE|SLOW|HATCH/i.test(label);if(!road&&!ditch&&!marking)continue;
  if(!mi.mesh||!mi.material)continue;const positions:number[]=[],indices:number[]=[];mi.mesh.getPositions(positions);mi.mesh.getIndices(indices);if(!positions.length||!indices.length)continue;
  const world=mi.node.getWorldTransform();for(let i=0;i<positions.length;i+=3){const p=world.transformPoint(V(positions[i],positions[i+1],positions[i+2]));positions[i]=p.x;positions[i+1]=p.y;positions[i+2]=p.z;}
- if(road){
+ if(road||ditch||marking){
  const key=(p:pc.Vec3)=>[p.x,p.y,p.z].map(v=>Math.round(v*10)).join(',');
  for(let i=0;i<indices.length;i+=3)for(let j=0;j<3;j++){
  const vertex=(n:number)=>V(positions[n*3],positions[n*3+1],positions[n*3+2]);
@@ -61,7 +63,7 @@ if(akina){
  const old=boundary.get(k);if(old)old.count++;else boundary.set(k,{a,b,inside,count:1});
  }
  }
- const flatIndices:number[]=[];for(let i=0;i<indices.length;i+=3){const a=indices[i]*3,b=indices[i+1]*3,d=indices[i+2]*3;const u=V(positions[b]-positions[a],positions[b+1]-positions[a+1],positions[b+2]-positions[a+2]),v=V(positions[d]-positions[a],positions[d+1]-positions[a+1],positions[d+2]-positions[a+2]);const n=new pc.Vec3().cross(u,v).normalize();if(rail?Math.abs(n.y)<.65:Math.abs(n.y)>.45){if(rail||n.y>0)flatIndices.push(indices[i],indices[i+1],indices[i+2]);else flatIndices.push(indices[i],indices[i+2],indices[i+1]);}}if(rail){const center=mi.aabb.center;const rel=center.clone().sub(widen(origin.clone()));if(rel.dot(forward)<0||rel.dot(forward)>400||rel.dot(right)<0)continue;}if(!flatIndices.length)continue;
+ const flatIndices:number[]=[];for(let i=0;i<indices.length;i+=3){const a=indices[i]*3,b=indices[i+1]*3,d=indices[i+2]*3;const u=V(positions[b]-positions[a],positions[b+1]-positions[a+1],positions[b+2]-positions[a+2]),v=V(positions[d]-positions[a],positions[d+1]-positions[a+1],positions[d+2]-positions[a+2]);const n=new pc.Vec3().cross(u,v).normalize();if(Math.abs(n.y)>.45){if(n.y>0)flatIndices.push(indices[i],indices[i+1],indices[i+2]);else flatIndices.push(indices[i],indices[i+2],indices[i+1]);}}if(!flatIndices.length)continue;
  const mesh=new pc.Mesh(app.graphicsDevice);mesh.setPositions(positions);mesh.setIndices(flatIndices);mesh.update();
  const graph=new pc.GraphNode();const model=new pc.Model();model.graph=graph;model.meshInstances=[new pc.MeshInstance(mesh,mi.material,graph)];const body=new pc.Entity('Akina collision '+label);app.root.addChild(body);body.addComponent('collision',{type:'mesh',model});body.addComponent('rigidbody',{type:'static',friction:1});
  }
@@ -72,7 +74,7 @@ if(akina){
  function bridge(a:pc.Vec3,b:pc.Vec3,side:pc.Vec3){
  const ends:pc.Vec3[]=[];
  for(const p of [a,b]){let end:pc.Vec3|null=null;for(let off=.25;off<=6;off+=.25){const q=p.clone().add(side.clone().mulScalar(off));const hit=app.systems.rigidbody!.raycastFirst(q.clone().add(V(0,.85,0)),q.clone().sub(V(0,.85,0)));if(hit&&Math.abs(hit.normal.y)>.65){end=hit.point.clone();break;}}if(!end)return;ends.push(end);}
- const k=fillP.length/3;for(const p of [a,b,ends[1],ends[0]])fillP.push(p.x,p.y-.005,p.z);fillI.push(k,k+1,k+2,k,k+2,k+3,k+2,k+1,k,k+3,k+2,k);
+ const k=fillP.length/3;for(const p of [a,b,ends[1],ends[0]])fillP.push(p.x,p.y-.025,p.z);fillI.push(k,k+1,k+2,k,k+2,k+3,k+2,k+1,k,k+3,k+2,k);
  }
 
  for(const e of boundary.values()){
@@ -84,8 +86,8 @@ if(akina){
  let across=false;for(const offset of [6,8,10,12]){const p=mid.clone().add(side.clone().mulScalar(offset));const hit=app.systems.rigidbody!.raycastFirst(p.clone().add(V(0,2,0)),p.clone().sub(V(0,2,0)));if(hit&&Math.abs(hit.normal.y)>.55){across=true;break;}}
  if(across){bridge(a,b,side);continue;}
  // Only longitudinal outer edges can become barriers; transverse mesh seams stay open.
- let near=Infinity,alignment=0;for(const s of segments){const ax=s.a.x,az=s.a.z,dx=s.dx,dz=s.dz;const t=Math.max(0,Math.min(1,((mid.x-ax)*dx+(mid.z-az)*dz)/(dx*dx+dz*dz)));const dist=Math.hypot(mid.x-ax-t*dx,mid.z-az-t*dz);if(dist<near){near=dist;alignment=Math.abs((d.x*dx+d.z*dz)/(Math.hypot(d.x,d.z)*Math.hypot(dx,dz)));}}
- if(alignment<.75||near<5.5)continue;
+ let near=Infinity,alignment=0;for(const s of segments){const ax=s.a.x/1.15,az=s.a.z/1.15,dx=s.dx/1.15,dz=s.dz/1.15;const t=Math.max(0,Math.min(1,((mid.x-ax)*dx+(mid.z-az)*dz)/(dx*dx+dz*dz)));const dist=Math.hypot(mid.x-ax-t*dx,mid.z-az-t*dz);if(dist<near){near=dist;alignment=Math.abs((d.x*dx+d.z*dz)/(Math.hypot(d.x,d.z)*Math.hypot(dx,dz)));}}
+ if(alignment<.55||near<4.8)continue;
  const k=wp.length/3;for(const p of [a,b])wp.push(p.x,p.y-.65,p.z,p.x,p.y+1.8,p.z);wi.push(k,k+2,k+1,k+1,k+2,k+3,k+1,k+2,k,k+3,k+2,k+1);
  const q=pp.length/3;for(const p of [a,b,b.clone().add(side.clone().mulScalar(7)),a.clone().add(side.clone().mulScalar(7))])pp.push(p.x,p.y-.18,p.z);ii.push(q,q+1,q+2,q,q+2,q+3);
  }
@@ -93,12 +95,12 @@ if(akina){
  if(fillI.length){const mesh=new pc.Mesh(app.graphicsDevice);mesh.setPositions(fillP);mesh.setIndices(fillI);mesh.update();const graph=new pc.GraphNode(),model=new pc.Model();model.graph=graph;model.meshInstances=[new pc.MeshInstance(mesh,asphalt,graph)];const e=new pc.Entity('Akina road gap repair');app.root.addChild(e);e.addComponent('collision',{type:'mesh',model});e.addComponent('rigidbody',{type:'static',friction:1});const visual=new pc.Mesh(app.graphicsDevice);visual.setPositions(fillP);visual.setIndices(fillI.filter((_,i)=>i%12<6));visual.setNormals(pc.calculateNormals(fillP,fillI.filter((_,i)=>i%12<6)));visual.update();e.addComponent('render',{meshInstances:[new pc.MeshInstance(visual,asphalt)],castShadows:false});}
 
  if(wi.length){const mesh=new pc.Mesh(app.graphicsDevice);mesh.setPositions(wp);mesh.setIndices(wi);mesh.update();const graph=new pc.GraphNode(),model=new pc.Model();model.graph=graph;model.meshInstances=[new pc.MeshInstance(mesh,earth,graph)];const body=new pc.Entity('Akina continuous boundary');app.root.addChild(body);body.addComponent('collision',{type:'mesh',model});body.addComponent('rigidbody',{type:'static',friction:.2});}
- if(ii.length){const mesh=new pc.Mesh(app.graphicsDevice);mesh.setPositions(pp);mesh.setIndices(ii);mesh.setNormals(pc.calculateNormals(pp,ii));mesh.update();earth.cull=pc.CULLFACE_NONE;earth.update();const e=new pc.Entity('Akina visual shoulder');app.root.addChild(e);const graph=new pc.GraphNode(),model=new pc.Model();model.graph=graph;model.meshInstances=[new pc.MeshInstance(mesh,earth,graph)];e.addComponent('render',{meshInstances:[new pc.MeshInstance(mesh,earth)],castShadows:false});}
+ if(ii.length){const mesh=new pc.Mesh(app.graphicsDevice);mesh.setPositions(pp);mesh.setIndices(ii);mesh.setNormals(pc.calculateNormals(pp,ii));mesh.update();earth.cull=pc.CULLFACE_NONE;earth.update();const e=new pc.Entity('Akina visual shoulder');app.root.addChild(e);const graph=new pc.GraphNode(),model=new pc.Model();model.graph=graph;model.meshInstances=[new pc.MeshInstance(mesh,earth,graph)];e.addComponent('collision',{type:'mesh',model});e.addComponent('rigidbody',{type:'static',friction:1});e.addComponent('render',{meshInstances:[new pc.MeshInstance(mesh,earth)],castShadows:false});}
  const ordered=roads.filter(r=>r.id>=2&&r.id<=43&&r.id!==24).sort((a,b)=>a.id-b.id);if(ordered.length<30)throw new Error('Akina road meshes missing');
  for(let i=0;i<ordered.length-1;i++){const a=ordered[i].p,b=ordered[i+1].p;const n=Math.max(1,Math.ceil(a.distance(b)/4));for(let k=0;k<n;k++){path.push(a.clone().lerp(a,b,k/n));widths.push(10.4);}}path.push(ordered[ordered.length-1].p);widths.push(10.4);startIndex=2;finishIndex=path.length-1;
  for(let i=0;i<path.length;i++){const p=path[i];const hit=app.systems.rigidbody!.raycastFirst(p.clone().add(V(0,12,0)),p.clone().sub(V(0,12,0)));if(hit)p.y=hit.point.y;}
  // Snap the initial spawn to a real road triangle near the first road section.
- const fixed=V(-1153.46/1.15,366.04/1.15,1277.58/1.15);const direction=V(Math.sin(168*Math.PI/180),0,Math.cos(168*Math.PI/180));
+ const fixed=widen(V(-1153.46,366.04,1277.58));const direction=V(Math.sin(168*Math.PI/180),0,Math.cos(168*Math.PI/180));
  const best=fixed.clone().sub(V(0,.85,0));
  let nearestStart=0;for(let i=1;i<path.length;i++)if(path[i].distance(best)<path[nearestStart].distance(best))nearestStart=i;
  startIndex=Math.max(2,Math.min(path.length-2,nearestStart));path[startIndex]=best;path[startIndex-1]=best.clone().sub(direction.clone().mulScalar(4));path[startIndex+1]=best.clone().add(direction.clone().mulScalar(4));
