@@ -11,10 +11,10 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){document.getElementById('race-loading')?.remove();errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.4.95';
+const VERSION='0.4.96';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
-async function checkUpdate(force=false){if(checking||document.documentElement.classList.contains('race-page')||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(document.documentElement.classList.contains('race-page'))return;if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);if(u.searchParams.get('v')===data.version)return;u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
+async function checkUpdate(force=false){if(checking||document.documentElement.classList.contains('race-page')||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(document.documentElement.classList.contains('race-page'))return;if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}if(document.documentElement.classList.contains('race-page'))return;const u=new URL(location.href);if(u.searchParams.get('v')===data.version)return;u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
 window.addEventListener('pageshow',()=>{void checkUpdate();});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)void checkUpdate();});
 async function start(){
@@ -49,7 +49,7 @@ async function start(){
   function box(name:string,pos:[number,number,number],scale:[number,number,number],m:pc.StandardMaterial,parent:pc.Entity=app.root){
     const e=new pc.Entity(name);e.addComponent('render',{type:'box',material:m,castShadows:true,receiveShadows:true});e.setLocalPosition(...pos);e.setLocalScale(...scale);parent.addChild(e);return e;
   }
-  if(raceName){await race(app,camera,cars[raceName]?raceName:'RB33');document.getElementById('race-loading')?.remove();return;}
+  if(raceName){await race(app,camera,cars[raceName]?raceName:'RB33');await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));document.getElementById('race-loading')?.remove();return;}
   box('garage-floor',[0,-.18,0],[14,.3,13],floor);
   if(physicsTest){
     const ground=new pc.Entity('Physics ground');app.root.addChild(ground);ground.setPosition(0,-.18,0);ground.addComponent('collision',{type:'box',halfExtents:new pc.Vec3(7,.15,6.5)});ground.addComponent('rigidbody',{type:'static'});
