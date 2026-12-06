@@ -43,8 +43,8 @@ if(akina){
  // Snap the initial spawn to a real road triangle near the first road section.
  const firstRoad=ordered[0].p;const direction=ordered[1].p.clone().sub(firstRoad).normalize();
  let best:pc.Vec3|null=null,bestScore=Infinity;
- for(let x=-40;x<=40;x+=2)for(let z=-40;z<=40;z+=2){const p=firstRoad.clone().add(V(x,0,z));const hit=app.systems.rigidbody!.raycastFirst(p.clone().add(V(0,35,0)),p.clone().sub(V(0,35,0)));if(!hit||Math.abs(hit.normal.y)<.7)continue;const score=hit.point.distance(firstRoad);if(score<bestScore){bestScore=score;best=hit.point.clone();}}
- if(!best)throw new Error('Akina: no road collision at start');
+ for(let x=-60;x<=60;x+=1)for(let z=-60;z<=60;z+=1){const p=firstRoad.clone().add(V(x,0,z));const hits=app.systems.rigidbody!.raycastAll(p.clone().add(V(0,60,0)),p.clone().sub(V(0,60,0)));for(const hit of hits){if(!/^Akina collision \d+ROAD$/i.test(hit.entity.name)||Math.abs(hit.normal.y)<.8)continue;const q=hit.point;const right=V(direction.z,0,-direction.x).normalize();let safe=true;for(const offset of [right.clone().mulScalar(1.6),right.clone().mulScalar(-1.6),direction.clone().mulScalar(2.5),direction.clone().mulScalar(-2.5)]){const t=q.clone().add(offset);const h=app.systems.rigidbody!.raycastAll(t.clone().add(V(0,3,0)),t.clone().sub(V(0,3,0))).find(h=>/^Akina collision \d+ROAD$/i.test(h.entity.name)&&Math.abs(h.normal.y)>.8&&Math.abs(h.point.y-q.y)<1.2);if(!h){safe=false;break;}}if(!safe)continue;const score=q.distance(firstRoad);if(score<bestScore){bestScore=score;best=q.clone();}}}
+ if(!best)throw new Error('Akina: no safe road spawn');
  path[0]=best.clone().sub(direction.clone().mulScalar(4));path[1]=best.clone().sub(direction.clone().mulScalar(2));path[2]=best.clone();path[3]=best.clone().add(direction.clone().mulScalar(4));
  app.scene.ambientLight=new pc.Color(.30,.32,.35);app.scene.fog.type=pc.FOG_LINEAR;app.scene.fog.start=180;app.scene.fog.end=580;app.scene.fog.color=new pc.Color(.39,.49,.58);
 }else{
