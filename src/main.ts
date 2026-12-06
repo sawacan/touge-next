@@ -11,7 +11,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.4.83';
+const VERSION='0.4.84';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}const u=new URL(location.href);if(u.searchParams.get('v')===data.version)return;u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -32,6 +32,11 @@ async function start(){
   app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);app.setCanvasResolution(pc.RESOLUTION_AUTO);
   app.graphicsDevice.maxPixelRatio=Math.min(window.devicePixelRatio||1,2);
   app.start();
+  // iOS can report stale viewport dimensions during rotation. Synchronize the backing buffer as well as CSS.
+  let resizeTimers:number[]=[];let resizeRaf=0;
+  function syncViewport(){const w=Math.round(root.clientWidth||window.innerWidth),h=Math.round(root.clientHeight||window.innerHeight);if(w<1||h<1)return;app.resizeCanvas(w,h);canvas.style.width=w+'px';canvas.style.height=h+'px';}
+  function scheduleViewport(){cancelAnimationFrame(resizeRaf);resizeRaf=requestAnimationFrame(()=>{syncViewport();resizeRaf=requestAnimationFrame(syncViewport);});for(const t of resizeTimers)clearTimeout(t);resizeTimers=[100,300,600,1000].map(ms=>window.setTimeout(syncViewport,ms));}
+  window.addEventListener('resize',scheduleViewport);window.addEventListener('orientationchange',scheduleViewport);window.visualViewport?.addEventListener('resize',scheduleViewport);window.addEventListener('pageshow',scheduleViewport);new ResizeObserver(scheduleViewport).observe(root);scheduleViewport();
   app.scene.ambientLight=filmMode()?new pc.Color(.43,.44,.48):new pc.Color(.39,.43,.52);
   app.scene.exposure=filmMode()?1.3:animeMode()?1.3:1.3;if(localStorage.getItem('next-fx')!=='off'){app.scene.fog.type=pc.FOG_EXP2;app.scene.fog.color=new pc.Color(.075,.09,.13);app.scene.fog.density=.0025;}
   const camera=new pc.Entity('garage-camera');
@@ -396,6 +401,6 @@ async function start(){
       const keys=[{t:0,p:new pc.Vec3(-7,2.1,-8),look:new pc.Vec3(0,.8,2)},{t:1.9,p:new pc.Vec3(-6,1.45,-3),look:new pc.Vec3(0,1.3,7)},{t:5.4,p:new pc.Vec3(-3.3,.5,-3.4),look:new pc.Vec3(0,.8,0)},{t:7.8,p:end,look:new pc.Vec3(0,.8,0)}];let k=0;while(k<keys.length-2&&elapsed>keys[k+1].t)k++;const u=smooth((elapsed-keys[k].t)/(keys[k+1].t-keys[k].t));camera.setPosition(new pc.Vec3().lerp(keys[k].p,keys[k+1].p,u));camera.lookAt(new pc.Vec3().lerp(keys[k].look,keys[k+1].look,u));
       if(elapsed>=7.8)finish();};skip.onclick=finish;app.on('update',tick);
   };title.querySelector('button')!.addEventListener('click',startIntro,{once:true});if(new URLSearchParams(location.search).has('home')){title.remove();car.enabled=true;introActive=false;person.enabled=true;car.setPosition(0,0,0);setCenterShutter(0);yaw=145;pitch=5;dist=5.8;updateCamera();lastInteraction=performance.now();for(const el of ui)el.style.display=homeDisplays.get(el)??'';const u=new URL(location.href);u.searchParams.delete('home');history.replaceState(null,'',u.toString());}
-  window.addEventListener('resize',()=>app.resizeCanvas());
+
 }
 start().catch(fail);
