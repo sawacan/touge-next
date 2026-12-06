@@ -23,15 +23,22 @@ if(akina){
  const blob=new Blob(parts,{type:'model/gltf-binary'});const header=new DataView(await blob.slice(0,12).arrayBuffer());if(header.getUint32(0,true)!==0x46546c67||header.getUint32(8,true)!==blob.size)throw new Error('Akina GLB parts invalid');
  const url=URL.createObjectURL(blob);const asset=new pc.Asset('akina.glb','container',{url,filename:'akina.glb'});app.assets.add(asset);
  try{await new Promise<void>((resolve,reject)=>{asset.ready(()=>resolve());asset.once('error',reject);app.assets.load(asset);});}finally{URL.revokeObjectURL(url);}
- const resource=asset.resource as {instantiateRenderEntity():pc.Entity,instantiateModelEntity():pc.Entity};const course=resource.instantiateRenderEntity();app.root.addChild(course);course.setLocalScale(1.15,1.15,1.15);course.getWorldTransform();
+ const resource=asset.resource as {instantiateRenderEntity():pc.Entity,instantiateModelEntity():pc.Entity};const course=resource.instantiateRenderEntity();app.root.addChild(course);course.setLocalScale(1.15,1.15,1.15);course.getWorldTransform();camera.camera!.farClip=650;
  const roads:{id:number,p:pc.Vec3}[]=[];
  
  for(const r of course.findComponents('render') as pc.RenderComponent[])for(const mi of r.meshInstances){
  r.castShadows=false;const label=mi.node.name;const road=/^(\d+)ROAD$/i.exec(label);if(road)roads.push({id:Number(road[1]),p:mi.aabb.center.clone()});
  if(road){mi.material=asphalt;asphalt.cull=pc.CULLFACE_NONE;asphalt.update();}else if(/GROUND|TERRAIN|BANK|GRASS|DIRT|SAND|GRAVEL|ROCK/i.test(label)){const m=mi.material;if(m instanceof pc.StandardMaterial){m.cull=pc.CULLFACE_NONE;m.update();}}
- if(!road&&!/^(\d+)(WALL|RMBRD|GRASS|SAND|GRAVEL|KERB|DIRT|GUARD|BANK)|GROUND|TERRAIN|ROCK/i.test(label))continue;
+ if(!road&&!/^(\d+)(WALL|RMBRD|GUARD|KERB)/i.test(label))continue;
  if(!mi.mesh||!mi.material)continue;const positions:number[]=[],indices:number[]=[];mi.mesh.getPositions(positions);mi.mesh.getIndices(indices);if(!positions.length||!indices.length)continue;
  const world=mi.node.getWorldTransform();for(let i=0;i<positions.length;i+=3){const p=world.transformPoint(V(positions[i],positions[i+1],positions[i+2]));positions[i]=p.x;positions[i+1]=p.y;positions[i+2]=p.z;}
+ if(road){
+ const edges=new Map<string,{a:number,b:number,count:number}>(),keys:string[]=[];for(let i=0;i<positions.length;i+=3)keys.push(Math.round(positions[i]*20)+','+Math.round(positions[i+1]*20)+','+Math.round(positions[i+2]*20));
+ for(let i=0;i<indices.length;i+=3){for(let j=0;j<3;j++){const a=indices[i+j],b=indices[i+(j+1)%3],ka=keys[a],kb=keys[b],k=ka<kb?ka+'|'+kb:kb+'|'+ka;const e=edges.get(k);if(e)e.count++;else edges.set(k,{a,b,count:1});}}
+ const pp:number[]=[],ii:number[]=[];for(const e of edges.values()){if(e.count!==1)continue;const a=V(positions[e.a*3],positions[e.a*3+1],positions[e.a*3+2]),b=V(positions[e.b*3],positions[e.b*3+1],positions[e.b*3+2]);if(a.distance(b)<.1)continue;const d=b.clone().sub(a),side=V(d.z,0,-d.x).normalize().mulScalar(7);const k=pp.length/3;for(const p of [a.clone().sub(side),b.clone().sub(side),b.clone().add(side),a.clone().add(side)])pp.push(p.x,p.y-.22,p.z);ii.push(k,k+1,k+2,k,k+2,k+3,k+2,k+1,k,k+3,k+2,k);}
+ edges.clear();if(ii.length){const shoulder=new pc.Mesh(app.graphicsDevice);shoulder.setPositions(pp);shoulder.setIndices(ii);shoulder.update();earth.cull=pc.CULLFACE_NONE;earth.update();const e=new pc.Entity('Akina shoulder '+label);app.root.addChild(e);e.addComponent('render',{meshInstances:[new pc.MeshInstance(shoulder,earth)],castShadows:false});const g=new pc.GraphNode(),m=new pc.Model();m.graph=g;m.meshInstances=[new pc.MeshInstance(shoulder,earth,g)];e.addComponent('collision',{type:'mesh',model:m});e.addComponent('rigidbody',{type:'static',friction:1});}
+ await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
+ }
  const mesh=new pc.Mesh(app.graphicsDevice);mesh.setPositions(positions);mesh.setIndices(indices);mesh.update();
  const graph=new pc.GraphNode();const model=new pc.Model();model.graph=graph;model.meshInstances=[new pc.MeshInstance(mesh,mi.material,graph)];const body=new pc.Entity('Akina collision '+label);app.root.addChild(body);body.addComponent('collision',{type:'mesh',model});body.addComponent('rigidbody',{type:'static',friction:1});
  }
