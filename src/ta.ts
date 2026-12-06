@@ -52,7 +52,7 @@ if(akina){
  for(const r of course.findComponents('render') as pc.RenderComponent[])for(const mi of r.meshInstances){
  r.castShadows=false;const label=mi.node.name;const road=/^(\d+)ROAD$/i.exec(label);if(road)roads.push({id:Number(road[1]),p:mi.aabb.center.clone()});
  if(road){const m=new pc.StandardMaterial();m.diffuse=new pc.Color(.12,.12,.12);m.useMetalness=false;m.gloss=.12;m.cull=pc.CULLFACE_NONE;m.emissive=new pc.Color(.045,.045,.045);m.emissiveIntensity=night?1:0;m.update();mi.material=m;}else if(/GROUND|TERRAIN|BANK|GRASS|DIRT|SAND|GRAVEL|ROCK/i.test(label)){const m=mi.material;if(m instanceof pc.StandardMaterial){m.cull=pc.CULLFACE_NONE;m.update();}}
- const ditch=/DITCH|GUTTER|DRAIN|MIZO/i.test(label);const marking=/ZEBRA|STRIPE|MARK|PAINT|LINE|RUMBLE|SLOW|HATCH/i.test(label);if(!road&&!ditch&&!marking)continue;
+ const ditch=/DITCH|GUTTER|DRAIN|MIZO/i.test(label);const marking=/ZEBRA|STRIPE|MARK|PAINT|LINE|RUMBLE|SLOW|HATCH/i.test(label);const guard=/GUARD|RAIL|ARMCO|RMBRD/i.test(label+' '+(mi.material?.name||''));if(!road&&!ditch&&!marking&&!guard)continue;
  if(!mi.mesh||!mi.material)continue;const positions:number[]=[],indices:number[]=[];mi.mesh.getPositions(positions);mi.mesh.getIndices(indices);if(!positions.length||!indices.length)continue;
  const world=mi.node.getWorldTransform();for(let i=0;i<positions.length;i+=3){const p=world.transformPoint(V(positions[i],positions[i+1],positions[i+2]));positions[i]=p.x;positions[i+1]=p.y;positions[i+2]=p.z;}
  if(road||ditch||marking){
@@ -63,7 +63,7 @@ if(akina){
  const old=boundary.get(k);if(old)old.count++;else boundary.set(k,{a,b,inside,count:1});
  }
  }
- const flatIndices:number[]=[];for(let i=0;i<indices.length;i+=3){const a=indices[i]*3,b=indices[i+1]*3,d=indices[i+2]*3;const u=V(positions[b]-positions[a],positions[b+1]-positions[a+1],positions[b+2]-positions[a+2]),v=V(positions[d]-positions[a],positions[d+1]-positions[a+1],positions[d+2]-positions[a+2]);const n=new pc.Vec3().cross(u,v).normalize();if(Math.abs(n.y)>.45){if(n.y>0)flatIndices.push(indices[i],indices[i+1],indices[i+2]);else flatIndices.push(indices[i],indices[i+2],indices[i+1]);}}if(!flatIndices.length)continue;
+ const flatIndices:number[]=[];for(let i=0;i<indices.length;i+=3){const a=indices[i]*3,b=indices[i+1]*3,d=indices[i+2]*3;const u=V(positions[b]-positions[a],positions[b+1]-positions[a+1],positions[b+2]-positions[a+2]),v=V(positions[d]-positions[a],positions[d+1]-positions[a+1],positions[d+2]-positions[a+2]);const n=new pc.Vec3().cross(u,v).normalize();if(guard){const cx=(positions[a]+positions[b]+positions[d])/3,cz=(positions[a+2]+positions[b+2]+positions[d+2])/3,cy=(positions[a+1]+positions[b+1]+positions[d+1])/3;if(Math.hypot(cx+867.86,cz-730.78)<65&&Math.abs(cy-362.51)<6&&Math.abs(n.y)<.65)flatIndices.push(indices[i],indices[i+1],indices[i+2],indices[i+2],indices[i+1],indices[i]);}else if(Math.abs(n.y)>.45){if(n.y>0)flatIndices.push(indices[i],indices[i+1],indices[i+2]);else flatIndices.push(indices[i],indices[i+2],indices[i+1]);}}if(!flatIndices.length)continue;
  const mesh=new pc.Mesh(app.graphicsDevice);mesh.setPositions(positions);mesh.setIndices(flatIndices);mesh.update();
  const graph=new pc.GraphNode();const model=new pc.Model();model.graph=graph;model.meshInstances=[new pc.MeshInstance(mesh,mi.material,graph)];const body=new pc.Entity('Akina collision '+label);app.root.addChild(body);body.addComponent('collision',{type:'mesh',model});body.addComponent('rigidbody',{type:'static',friction:1});
  }
