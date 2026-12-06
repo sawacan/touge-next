@@ -23,7 +23,7 @@ if(akina){
  const blob=new Blob(parts,{type:'model/gltf-binary'});const header=new DataView(await blob.slice(0,12).arrayBuffer());if(header.getUint32(0,true)!==0x46546c67||header.getUint32(8,true)!==blob.size)throw new Error('Akina GLB parts invalid');
  const url=URL.createObjectURL(blob);const asset=new pc.Asset('akina.glb','container',{url,filename:'akina.glb'});app.assets.add(asset);
  try{await new Promise<void>((resolve,reject)=>{asset.ready(()=>resolve());asset.once('error',reject);app.assets.load(asset);});}finally{URL.revokeObjectURL(url);}
- const resource=asset.resource as {instantiateRenderEntity():pc.Entity,instantiateModelEntity():pc.Entity};const course=resource.instantiateRenderEntity();app.root.addChild(course);course.setLocalScale(1.15,1.15,1.15);course.getWorldTransform();camera.camera!.farClip=350;app.graphicsDevice.maxPixelRatio=1;
+ const resource=asset.resource as {instantiateRenderEntity():pc.Entity,instantiateModelEntity():pc.Entity};const course=resource.instantiateRenderEntity();app.root.addChild(course);course.setLocalScale(1.2,1.15,1.2);course.getWorldTransform();camera.camera!.farClip=350;app.graphicsDevice.maxPixelRatio=1;
  const roads:{id:number,p:pc.Vec3}[]=[];const boundary=new Map<string,{a:pc.Vec3,b:pc.Vec3,inside:pc.Vec3,count:number}>();
  
  for(const r of course.findComponents('render') as pc.RenderComponent[])for(const mi of r.meshInstances){
@@ -58,10 +58,10 @@ if(akina){
  if(wi.length){const mesh=new pc.Mesh(app.graphicsDevice);mesh.setPositions(wp);mesh.setIndices(wi);mesh.update();const graph=new pc.GraphNode(),model=new pc.Model();model.graph=graph;model.meshInstances=[new pc.MeshInstance(mesh,earth,graph)];const body=new pc.Entity('Akina continuous boundary');app.root.addChild(body);body.addComponent('collision',{type:'mesh',model});body.addComponent('rigidbody',{type:'static',friction:.2});}
  if(ii.length){const mesh=new pc.Mesh(app.graphicsDevice);mesh.setPositions(pp);mesh.setIndices(ii);mesh.setNormals(pc.calculateNormals(pp,ii));mesh.update();earth.cull=pc.CULLFACE_NONE;earth.update();const e=new pc.Entity('Akina visual shoulder');app.root.addChild(e);e.addComponent('render',{meshInstances:[new pc.MeshInstance(mesh,earth)],castShadows:false});}
  const ordered=roads.filter(r=>r.id>=2&&r.id<=43&&r.id!==24).sort((a,b)=>a.id-b.id);if(ordered.length<30)throw new Error('Akina road meshes missing');
- for(let i=0;i<ordered.length-1;i++){const a=ordered[i].p,b=ordered[i+1].p;const n=Math.max(1,Math.ceil(a.distance(b)/4));for(let k=0;k<n;k++){path.push(a.clone().lerp(a,b,k/n));widths.push(9.2);}}path.push(ordered[ordered.length-1].p);widths.push(9.2);startIndex=2;finishIndex=path.length-1;
+ for(let i=0;i<ordered.length-1;i++){const a=ordered[i].p,b=ordered[i+1].p;const n=Math.max(1,Math.ceil(a.distance(b)/4));for(let k=0;k<n;k++){path.push(a.clone().lerp(a,b,k/n));widths.push(9.6);}}path.push(ordered[ordered.length-1].p);widths.push(9.6);startIndex=2;finishIndex=path.length-1;
  for(let i=0;i<path.length;i++){const p=path[i];const hit=app.systems.rigidbody!.raycastFirst(p.clone().add(V(0,12,0)),p.clone().sub(V(0,12,0)));if(hit)p.y=hit.point.y;}
  // Snap the initial spawn to a real road triangle near the first road section.
- const fixed=V(-1153.46,366.04,1277.58);const direction=V(Math.sin(168*Math.PI/180),0,Math.cos(168*Math.PI/180));
+ const fixed=V(-1153.46*1.2/1.15,366.04,1277.58*1.2/1.15);const direction=V(Math.sin(168*Math.PI/180),0,Math.cos(168*Math.PI/180));
  const best=fixed.clone().sub(V(0,.85,0));
  let nearestStart=0;for(let i=1;i<path.length;i++)if(path[i].distance(best)<path[nearestStart].distance(best))nearestStart=i;
  startIndex=Math.max(2,Math.min(path.length-2,nearestStart));path[startIndex]=best;path[startIndex-1]=best.clone().sub(direction.clone().mulScalar(4));path[startIndex+1]=best.clone().add(direction.clone().mulScalar(4));
