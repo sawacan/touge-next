@@ -255,6 +255,15 @@ for(let sub=0;sub<steps;sub++){
  const rawClutch=launch?Math.max(-850,Math.min(850,coupling))*clutchEngagement*Math.min(1,Math.max(.15,(rpm-850)/1100)):coupling;
  if(shiftLeft>0){shiftBlend=0;shiftTorque=0;}else shiftBlend=Math.min(1,shiftBlend+h/(.16+.14*Math.min(1,Math.abs(slipAngle)/65)+.08*slipRisk));
  let clutchTorque=rawClutch;if(shiftBlend<1&&engage){const blend=shiftBlend*shiftBlend*(3-2*shiftBlend);const target=Math.max(-180,Math.min(800,rawClutch))*blend;const rate=drifting?3000:3800;shiftTorque+=Math.max(-rate*h,Math.min(rate*h,target-shiftTorque));clutchTorque=shiftTorque;}
+ // Progressive clutch slip under powered deep drift prevents abrupt engine bog.
+ if(name==='RB34'&&engage&&throttle&&!brake&&gasInput>.25&&groundKmh>15&&gear>0&&clutchTorque>0){
+ const deep=Math.max(0,Math.min(1,(Math.abs(slipAngle)-32)/23));
+ const demand=deep*Math.max(0,Math.min(1,(gasInput-.25)/.75));
+ const floor=4300+900*demand;
+ const bog=Math.max(0,Math.min(1,(floor+500-rpm)/1100));
+ const limit=Math.max(0,combustion+engineI*(motorOmega-floor*Math.PI/30)*5);
+ clutchTorque+=(Math.min(clutchTorque,limit)-clutchTorque)*demand*bog;
+ }
  motorOmega=Math.max(65,Math.min(880,motorOmega+h*(combustion-clutchTorque)/engineI));
  const axle=clutchTorque*ratio*.85/2;
  const lockLimit=80+Math.abs(axle)*(axle>0?.68:.30);const lock=Math.max(-lockLimit,Math.min(lockLimit,(omega[0]-omega[1])*16));
