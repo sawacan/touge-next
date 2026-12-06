@@ -217,19 +217,25 @@ for(const z of [-wb/2,wb/2])for(const x of [-(spec.width/2-.16),spec.width/2-.16
 for(const c of contacts){const other=contacts.find(v=>v.k===(c.k^1));if(other)c.load=Math.max(0,c.load+(c.compression-other.compression)*mass*1.2);rb.applyForce(c.normal.clone().mulScalar(c.load),c.offset);}
 for(let i=0;i<4;i++)if(!Number.isFinite(omega[i]))omega[i]=speed/tireRadius;
 const roadRpm=Math.abs(speed)/tireRadius*30/Math.PI;
-const groundKmh=Math.hypot(vel.x,vel.z)*3.6,atRoadRpm=Math.max(Math.abs(speed),groundKmh/3.6*.88)/tireRadius*30/Math.PI;
-const drifting=Math.abs(slipAngle)>18;
+const groundKmh=Math.hypot(vel.x,vel.z)*3.6,drifting=Math.abs(slipAngle)>18;
+const curve=[[900,180],[2000,260],[3000,380],[4000,500],[5000,540],[6000,530],[7000,501.68],[7800,440],[8200,390]];
+const torqueAt=(rpm:number)=>{let t=curve[0][1];for(let j=1;j<curve.length;j++){const [a,b]=curve[j-1],[c,d]=curve[j];if(rpm>=a)t=b+(d-b)*Math.min(1,(rpm-a)/(c-a));}return Math.min(t*spec.power/367749,spec.power/Math.max(1,rpm*Math.PI/30));};
+const wheelRpm=Math.abs((omega[0]+omega[1])*.5)*30/Math.PI;
+const referenceRpm=Math.max(roadRpm,groundKmh/3.6/tireRadius*30/Math.PI*.72);
+const slipRisk=Math.max(0,Math.min(1,(wheelRpm-referenceRpm)/Math.max(100,referenceRpm)));
+const predictedWheel=referenceRpm+Math.max(0,Math.min(referenceRpm*.25,wheelRpm-referenceRpm))*.35;
 shiftLeft=Math.max(0,shiftLeft-dt);shiftCooldown=Math.max(0,shiftCooldown-dt);
 if(!waiting&&!hand&&!reversing&&shiftLeft===0&&shiftCooldown===0){
- const rpm=atRoadRpm*ratios[gear]*finalDrive;
- const nextRpm=gear>0?atRoadRpm*ratios[gear-1]*finalDrive:0;
- const canFirst=gear!==1||(groundKmh<12&&!drifting);
- const down=gear>0&&canFirst&&rpm<(throttle?(drifting?4350:4200):1800)&&nextRpm<(drifting?6800:7000);
+ const score=(g:number)=>{const rpm=predictedWheel*ratios[g]*finalDrive;if(rpm>7900)return -1;const force=torqueAt(Math.max(900,rpm))*ratios[g]*finalDrive/tireRadius;return force*Math.min(1,rpm/3000)* (g<gear?1-.12*slipRisk-.08*Math.min(1,Math.abs(slipAngle)/60):1);};
+ const current=score(gear),rpm=predictedWheel*ratios[gear]*finalDrive;
+ const lower=gear>0&&(gear!==1||groundKmh<12&&!drifting)?score(gear-1):-1;
+ const upper=gear<ratios.length-1?score(gear+1):-1;
+ const down=lower>0&&(gasInput>.25?lower>current*(drifting?1.12:1.08)&&rpm<5300:groundKmh<20&&rpm<1700);
  downDemand=down?downDemand+dt:0;
- if((motorOmega*30/Math.PI>7650||rpm>7700)&&rpm>6500&&gear<ratios.length-1&&throttle){gear++;shiftLeft=.18;shiftCooldown=.8;shiftBlend=0;shiftTorque=0;downDemand=0;}
- else if(down&&downDemand>(drifting?.16:.18)){gear--;shiftLeft=.15;shiftCooldown=drifting?.65:.65;shiftBlend=0;shiftTorque=0;downDemand=0;}
+ if(upper>0&&gasInput>.25&&(rpm>7500||rpm>6100&&upper>current*1.08)){gear++;shiftLeft=.16;shiftCooldown=.55;shiftBlend=0;shiftTorque=0;downDemand=0;}
+ else if(down&&downDemand>.12){gear--;shiftLeft=.15;shiftCooldown=.48;shiftBlend=0;shiftTorque=0;downDemand=0;}
 }else downDemand=0;
-const ratio=ratios[gear]*finalDrive,curve=[[900,180],[2000,260],[3000,380],[4000,500],[5000,540],[6000,530],[7000,501.68],[7800,440],[8200,390]];
+const ratio=ratios[gear]*finalDrive;
 const brakeTarget=waiting?1:brake&&!reversing?brakeInput:0;brakePressure=brakeTarget>brakePressure?Math.min(brakeTarget,brakePressure+dt/.12):Math.max(brakeTarget,brakePressure-dt/.08);
 const steps=Math.max(1,Math.ceil(dt/.001)),h=dt/steps,rad=tireRadius,I=2.0;const coupled=name==='RB34'&&!waiting;const inertiaX=mass*(spec.length*spec.length+.7*.7)/12,inertiaY=mass*(spec.length*spec.length+spec.width*spec.width)/12,inertiaZ=mass*(spec.width*spec.width+.7*.7)/12;const deltaV=V(),deltaW=V();const initialContacts=contacts.map(c=>({c,long:c.long,lat:c.lat}));
 for(let sub=0;sub<steps;sub++){
@@ -246,7 +252,7 @@ for(let sub=0;sub<steps;sub++){
  const engineI=.30,shaftI=2*I/(ratio*ratio);
  const coupling=engage?((motorOmega-shaft)/h+combustion/engineI)/(1/engineI+1/shaftI):0;
  const rawClutch=launch?Math.max(-850,Math.min(850,coupling))*clutchEngagement*Math.min(1,Math.max(0,(rpm-950)/1400)):coupling;
- if(shiftLeft>0){shiftBlend=0;shiftTorque=0;}else shiftBlend=Math.min(1,shiftBlend+h/(drifting?.25:.20));
+ if(shiftLeft>0){shiftBlend=0;shiftTorque=0;}else shiftBlend=Math.min(1,shiftBlend+h/(.16+.14*Math.min(1,Math.abs(slipAngle)/65)+.08*slipRisk));
  let clutchTorque=rawClutch;if(shiftBlend<1&&engage){const blend=shiftBlend*shiftBlend*(3-2*shiftBlend);const target=Math.max(-180,Math.min(800,rawClutch))*blend;const rate=drifting?3000:3800;shiftTorque+=Math.max(-rate*h,Math.min(rate*h,target-shiftTorque));clutchTorque=shiftTorque;}
  motorOmega=Math.max(65,Math.min(880,motorOmega+h*(combustion-clutchTorque)/engineI));
  const axle=clutchTorque*ratio*.85/2;
@@ -316,6 +322,7 @@ if(arcade&&driftMix>0){
  const yawAccel=Math.max(-3.5,Math.min(3.5,(desiredYaw-yaw)*3.8));
  const yawTorque=yawAccel*inertiaY*driftMix;if(frontPivot&&frontContacts.length){const lineMoment=new pc.Vec3().cross(frontArm,lineForce.clone().mulScalar(.45)).dot(groundNormal);rb.applyTorque(groundNormal.clone().mulScalar((yawTorque-lineMoment*.35)*.72));}else rb.applyTorque(groundNormal.clone().mulScalar(yawTorque));
 }
+if(name==='RB34'&&!waiting&&!reversing&&!hand&&contacts.length>=3){const beta=slipAngle*Math.PI/180,deep=Math.max(0,Math.min(1,(Math.abs(slipAngle)-48)/28));const low=Math.max(0,Math.min(1,(12-groundKmh)/10));const yaw=rb.angularVelocity.dot(groundNormal);const counter=Math.max(0,direction*Math.sign(beta));const recovery=Math.max(deep,low*counter*Math.min(1,Math.abs(beta)));if(recovery>0){const target=Math.sign(beta)*Math.min(1.5,Math.abs(beta)*1.5);const correction=Math.max(-2.5,Math.min(2.5,(target-yaw)*2.2));rb.applyTorque(groundNormal.clone().mulScalar(inertiaY*correction*recovery*.65));}if(low>0&&Math.abs(direction)>.05){rb.applyTorque(groundNormal.clone().mulScalar(inertiaY*direction*low*.75));}}
 if(Math.abs(speed)>.1)rb.applyForce(forward.clone().mulScalar(-Math.sign(speed)*(.42*speed*speed+mass*9.81*.012)));
 for(let i=Math.max(0,near-15);i<Math.min(path.length,near+35);i++)if(pos.distance(path[i])<pos.distance(path[near]))near=i;if(started&&!done&&elapsed-replaySample>=.05){replaySample=elapsed;replayFrames.push({g:reversing?'R':String(gear+1),t:elapsed,p:pos.clone(),q:rot.clone(),rpm:engineRpm,v:Math.hypot(vel.x,vel.z)*3.6,w:wheelSpin});}if(started&&!done&&(akina?Math.hypot(pos.x-958.69,pos.z+877.04)<10&&Math.abs(pos.y-79.21)<5:near>=finishIndex-15)){done=true;input.clear();rb.linearVelocity=V();rb.angularVelocity=V();rb.enabled=false;const result=document.createElement('div');result.className='race-result';result.style.cssText='position:fixed;left:0;top:0;width:100%;height:100%;box-sizing:border-box;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,.75);color:white;gap:18px';const title=document.createElement('h1');title.textContent='FINISH';const time=document.createElement('h2');time.textContent=elapsed.toFixed(2)+' s';const retry=document.createElement('button');retry.textContent='RETRY';retry.onclick=()=>{result.remove();safeHistory=[];reset.click();};const back=document.createElement('button');back.textContent='HOME';back.onclick=()=>exit.click();const replay=document.createElement('button');replay.textContent='REPLAY';replay.onclick=()=>beginReplay(result);result.append(title,time,replay,retry,back);document.body.append(result);}if(waiting&&countTime<2){/* countdown camera already positioned */}else if(lookingBack){camera.setPosition(pos.clone().add(forward.clone().mulScalar(7)).add(up.clone().mulScalar(2.6)));camera.lookAt(pos.clone().add(up.clone().mulScalar(.5)).sub(forward.clone().mulScalar(4)),up);}else if(view===2){camera.setPosition(pos.clone().add(rot.transformVector(V(0,.65,is33?2.48:2.37))));camera.setRotation(rot.clone().mul(new pc.Quat().setFromEulerAngles(0,180,0)));}else{chaseNormal.lerp(chaseNormal,groundNormal,1-Math.exp(-dt*5)).normalize();const chaseUp=chaseNormal.clone();const bodyHeading=forward.clone().sub(chaseUp.clone().mulScalar(forward.dot(chaseUp))).normalize();const motion=vel.clone().sub(chaseUp.clone().mulScalar(vel.dot(chaseUp)));const motionMix=!reversing&&speed>2? .65*Math.max(0,Math.min(1,(motion.length()-3)/7)):0;const desiredHeading=bodyHeading.clone().mulScalar(1-motionMix).add(motion.normalize().mulScalar(motionMix)).normalize();if(chaseDir.lengthSq()<.01||chaseDir.dot(desiredHeading)<-.5)chaseDir.copy(desiredHeading);else chaseDir.lerp(chaseDir,desiredHeading,1-Math.exp(-dt*5)).normalize();const chaseHeading=chaseDir.clone().sub(chaseUp.clone().mulScalar(chaseDir.dot(chaseUp))).normalize();const target=pos.clone().sub(chaseHeading.clone().mulScalar((view===1?3.4:3.95)+Math.max(0,Math.min(.22,paceAccel*.035)))).add(chaseUp.clone().mulScalar(view===1?1.25:1.45));camera.setPosition(target);camera.lookAt(pos.clone().add(chaseUp.clone().mulScalar(.85)).add(chaseHeading.clone().mulScalar(4.0)),V(0,1,0));}const rpm=engineRpm;drawMeter(rpm,Math.hypot(vel.x,vel.z)*3.6,reversing?'R':String(gear+1));const fps=document.getElementById('fps');if(fps)fps.textContent='FPS '+Math.round(app.timeScale/Math.max(.001,dt));if(!waiting&&audio&&osc&&subOsc&&gain&&filter){osc.frequency.setTargetAtTime(rpm/60,audio.currentTime,.025);subOsc.frequency.setTargetAtTime(rpm/60,audio.currentTime,.03);const loadSound=throttle?Math.max(0,Math.min(1,paceAccel/5)):0;filter.frequency.setTargetAtTime(250+rpm*.16+(throttle?160:0)+loadSound*180,audio.currentTime,.08);gain.gain.setTargetAtTime(throttle?(shiftLeft>0?.92:1.45+.35*loadSound):.70,audio.currentTime,.035);}taTime.textContent='TIME  '+Math.floor(elapsed/60)+':'+(elapsed%60).toFixed(2).padStart(5,'0');status.textContent=(akina?'AKINA PASS / ':'SHIRAMINE PASS / ')+name+' / '+Math.round(Math.hypot(vel.x,vel.z)*3.6)+' km/h / '+Math.round(rpm)+' rpm / '+(reversing?'R / ':(gear+1)+' G / ')+elapsed.toFixed(2)+' s'+(done?' FINISH':'');});camera.setPosition(car.getPosition().clone().sub(first.normalize().mulScalar(7)).add(V(0,3,0)));
 }
