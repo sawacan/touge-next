@@ -265,7 +265,7 @@ for(let sub=0;sub<steps;sub++){
  const absFactor=c&&Math.abs(c.long)>3?1-.95*Math.max(0,Math.min(1,(brakingSlip-.10)/.12)):1;
  const brakeTorque=(c?.load??0)*rad*1.4*(reversing?(speed< -8.33?1:0):brakePressure)*(waiting?1:absFactor);
  if(hand&&rear)omega[i]=0;
- let fx=0,fy=0;
+ let fx=0,fy=0,wheelReaction=0;
  if(c){
  const cap=c.load*1.85*Math.pow(Math.max(.15,c.load/(mass*9.81/4)),-.12);
  const denom=Math.hypot(7, c.long);
@@ -289,9 +289,13 @@ for(let sub=0;sub<steps;sub++){
  fy=Math.sign(fy)*Math.sqrt(Math.max(0,budget*budget-targetX*targetX));
  fx=targetX;
  }
+ // Arcade deep-drift wheelspin: reduce driveline reaction, not forward body force.
+ const spinAssist=name==='RB34'&&rear&&throttle&&!hand&&!brake&&drive>0?Math.max(0,Math.min(1,(Math.abs(slipAngle)-30)/25))*Math.max(0,Math.min(1,(rearSlipAngle-22)/25))*gasInput:0;
+ const reactionRelief=spinAssist*.30*(1-.65*Math.max(0,Math.min(1,(rawLongSlip-.45)/.65)));
+ wheelReaction=fx>0?fx*(1-reactionRelief):fx;
  c.fx+=fx/steps;c.fy+=fy/steps;if(coupled){const forceX=c.f.clone().mulScalar(fx),forceY=c.r.clone().mulScalar(fy);deltaV.add(forceX.clone().add(forceY).mulScalar(h/mass));const moment=new pc.Vec3().cross(c.arm.clone().sub(up.clone().mulScalar(.08)),forceX).add(new pc.Vec3().cross(c.arm,forceY));deltaW.add(right.clone().mulScalar(moment.dot(right)*h/inertiaX)).add(up.clone().mulScalar(moment.dot(up)*h/inertiaY)).add(forward.clone().mulScalar(moment.dot(forward)*h/inertiaZ));}
  }
- if(!(hand&&rear)){let w=omega[i]+h*(drive-fx*rad-omega[i]*.08)/I;w=Math.sign(w)*Math.max(0,Math.abs(w)-h*brakeTorque/I);omega[i]=Math.max(-100,Math.min(450,w));}
+ if(!(hand&&rear)){let w=omega[i]+h*(drive-wheelReaction*rad-omega[i]*.08)/I;w=Math.sign(w)*Math.max(0,Math.abs(w)-h*brakeTorque/I);omega[i]=Math.max(-100,Math.min(450,w));}
  }
 }
 engineRpm=motorOmega*30/Math.PI;
