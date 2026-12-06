@@ -51,7 +51,7 @@ if(akina){
  
  for(const r of course.findComponents('render') as pc.RenderComponent[])for(const mi of r.meshInstances){
  r.castShadows=false;const label=mi.node.name;const road=/^(\d+)ROAD$/i.exec(label);if(road)roads.push({id:Number(road[1]),p:mi.aabb.center.clone()});
- if(road){const m=mi.material;if(m instanceof pc.StandardMaterial){m.cull=pc.CULLFACE_NONE;m.gloss=.32;m.useMetalness=false;m.reflectivity=.22;m.update();}else{mi.material=asphalt;asphalt.cull=pc.CULLFACE_NONE;asphalt.update();}}else if(/GROUND|TERRAIN|BANK|GRASS|DIRT|SAND|GRAVEL|ROCK/i.test(label)){const m=mi.material;if(m instanceof pc.StandardMaterial){m.cull=pc.CULLFACE_NONE;m.update();}}
+ if(road){const m=mi.material;if(m instanceof pc.StandardMaterial){m.cull=pc.CULLFACE_NONE;if((localStorage.getItem('next-fx')??'on')==='on'){m.gloss=.32;m.useMetalness=false;m.reflectivity=.22;if(m.diffuseMap)m.diffuseMap.anisotropy=Math.min(4,app.graphicsDevice.maxAnisotropy);}m.update();}else{mi.material=asphalt;asphalt.cull=pc.CULLFACE_NONE;asphalt.update();}}else if(/GROUND|TERRAIN|BANK|GRASS|DIRT|SAND|GRAVEL|ROCK/i.test(label)){const m=mi.material;if(m instanceof pc.StandardMaterial){m.cull=pc.CULLFACE_NONE;m.update();}}
  const ditch=/DITCH|GUTTER|DRAIN|MIZO/i.test(label);const marking=/ZEBRA|STRIPE|MARK|PAINT|LINE|RUMBLE|SLOW|HATCH/i.test(label);if(!road&&!ditch&&!marking)continue;
  if(!mi.mesh||!mi.material)continue;const positions:number[]=[],indices:number[]=[];mi.mesh.getPositions(positions);mi.mesh.getIndices(indices);if(!positions.length||!indices.length)continue;
  const world=mi.node.getWorldTransform();for(let i=0;i<positions.length;i+=3){const p=world.transformPoint(V(positions[i],positions[i+1],positions[i+2]));positions[i]=p.x;positions[i+1]=p.y;positions[i+2]=p.z;}
