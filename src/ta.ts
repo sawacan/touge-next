@@ -32,6 +32,12 @@ if(akina){
  if(!road&&!/^(\d+)(WALL|RMBRD|GRASS|SAND|GRAVEL|KERB|DIRT|GUARD|BANK)|GROUND|TERRAIN|ROCK/i.test(label))continue;
  if(!mi.mesh||!mi.material)continue;const positions:number[]=[],indices:number[]=[];mi.mesh.getPositions(positions);mi.mesh.getIndices(indices);if(!positions.length||!indices.length)continue;
  const world=mi.node.getWorldTransform();for(let i=0;i<positions.length;i+=3){const p=world.transformPoint(V(positions[i],positions[i+1],positions[i+2]));positions[i]=p.x;positions[i+1]=p.y;positions[i+2]=p.z;}
+ if(road){
+ const edges=new Map<string,{a:number,b:number,count:number}>();const key=(i:number)=>positions.slice(i*3,i*3+3).map(v=>Math.round(v*100)).join(',');
+ for(let i=0;i<indices.length;i+=3)for(const [a,b] of [[indices[i],indices[i+1]],[indices[i+1],indices[i+2]],[indices[i+2],indices[i]]]){const k=[key(a),key(b)].sort().join('|');const e=edges.get(k);if(e)e.count++;else edges.set(k,{a,b,count:1});}
+ const pp:number[]=[],ii:number[]=[];for(const e of edges.values()){if(e.count!==1)continue;const a=V(positions[e.a*3],positions[e.a*3+1],positions[e.a*3+2]),b=V(positions[e.b*3],positions[e.b*3+1],positions[e.b*3+2]);if(a.distance(b)<.1)continue;const d=b.clone().sub(a);const side=V(d.z,0,-d.x).normalize().mulScalar(7);for(const sign of [-1,1]){const off=side.clone().mulScalar(sign);const k=pp.length/3;for(const p of [a.clone().add(V(0,-.18,0)),b.clone().add(V(0,-.18,0)),b.clone().add(off).add(V(0,-.65,0)),a.clone().add(off).add(V(0,-.65,0))])pp.push(p.x,p.y,p.z);ii.push(k,k+1,k+2,k,k+2,k+3,k+2,k+1,k,k+3,k+2,k);}}
+ if(ii.length){const shoulder=new pc.Mesh(app.graphicsDevice);shoulder.setPositions(pp);shoulder.setIndices(ii);shoulder.update();earth.cull=pc.CULLFACE_NONE;earth.update();const e=new pc.Entity('Akina shoulder '+label);app.root.addChild(e);e.addComponent('render',{meshInstances:[new pc.MeshInstance(shoulder,earth)],castShadows:false});const g=new pc.GraphNode(),m=new pc.Model();m.graph=g;m.meshInstances=[new pc.MeshInstance(shoulder,earth,g)];e.addComponent('collision',{type:'mesh',model:m});e.addComponent('rigidbody',{type:'static',friction:1});}
+ }
  const mesh=new pc.Mesh(app.graphicsDevice);mesh.setPositions(positions);mesh.setIndices(indices);mesh.update();
  const graph=new pc.GraphNode();const model=new pc.Model();model.graph=graph;model.meshInstances=[new pc.MeshInstance(mesh,mi.material,graph)];const body=new pc.Entity('Akina collision '+label);app.root.addChild(body);body.addComponent('collision',{type:'mesh',model});body.addComponent('rigidbody',{type:'static',friction:1});
  }
