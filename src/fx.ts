@@ -33,11 +33,8 @@ export function characterMatte(model:pc.Entity){
 }
 
 // HDR equirectangular environment: linear floating-point sky and sun.
-export async function naturalEnvironment(app:pc.Application,race:boolean){
+export function naturalEnvironment(app:pc.Application,race:boolean){
  if((localStorage.getItem('next-fx')??'on')!=='on')return;
- try{
- const name=race?'moonlit_golf':'rooftop_night';const url='https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/'+name+'_1k.hdr';const asset=new pc.Asset(name,'texture',{url,filename:name+'.hdr'});app.assets.add(asset);await new Promise<void>((resolve,reject)=>{asset.ready(()=>resolve());asset.once('error',reject);app.assets.load(asset);});const texture=asset.resource as pc.Texture;const source=pc.EnvLighting.generateLightingSource(texture);const atlas=pc.EnvLighting.generateAtlas(source);const old=app.scene.envAtlas;app.scene.envAtlas=atlas;old?.destroy();source.destroy();app.assets.remove(asset);asset.unload();return;
- }catch(e){console.warn('Photo HDRI unavailable; using procedural fallback',e);}
  try{
  const w=512,h=256;const texture=new pc.Texture(app.graphicsDevice,{width:w,height:h,format:pc.PIXELFORMAT_RGBA32F,mipmaps:false});
  const data=texture.lock() as Float32Array;
