@@ -47,6 +47,6 @@ export function naturalEnvironment(app:pc.Application,race:boolean){
  const cloud=Math.max(0,Math.sin(lon*5+Math.sin(lat*13)*2)*Math.cos(lat*17+lon*2)-.48)*Math.max(0,1-Math.abs(t-.35)*3)*.7;
  const i=(y*w+x)*4;data[i]=sy<0?.10:.42-.24*t+cloud+sun;data[i+1]=sy<0?.12:.56-.20*t+cloud+sun*.87;data[i+2]=sy<0?.10:.75-.12*t+cloud+sun*.68;data[i+3]=1;
  }
- texture.unlock();const source=pc.EnvLighting.generateLightingSource(texture);app.scene.envAtlas=pc.EnvLighting.generateAtlas(source);if(race){app.scene.skybox=pc.EnvLighting.generateSkyboxCubemap(texture);app.scene.skyboxIntensity=.75;}source.destroy();texture.destroy();
+ texture.unlock();const source=pc.EnvLighting.generateLightingSource(texture);app.scene.envAtlas=pc.EnvLighting.generateAtlas(source);if(race){app.scene.skybox=pc.EnvLighting.generateSkyboxCubemap(texture);app.scene.skyboxIntensity=.75;}else{app.scene.skybox=null;const sky=app.scene.layers.getLayerByName('Skybox');if(sky)sky.enabled=false;}source.destroy();texture.destroy();
  }catch(e){console.warn('HDR environment fallback',e);}
 }
