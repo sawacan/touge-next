@@ -56,14 +56,21 @@ if(akina){
  
  await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
  const wp:number[]=[],wi:number[]=[],pp:number[]=[],ii:number[]=[];
+ const fillP:number[]=[],fillI:number[]=[];
+ function bridge(a:pc.Vec3,b:pc.Vec3,side:pc.Vec3){
+ const ends:pc.Vec3[]=[];
+ for(const p of [a,b]){let end:pc.Vec3|null=null;for(let off=.25;off<=6;off+=.25){const q=p.clone().add(side.clone().mulScalar(off));const hit=app.systems.rigidbody!.raycastFirst(q.clone().add(V(0,.85,0)),q.clone().sub(V(0,.85,0)));if(hit&&Math.abs(hit.normal.y)>.65){end=hit.point.clone();break;}}if(!end)return;ends.push(end);}
+ const k=fillP.length/3;for(const p of [a,b,ends[1],ends[0]])fillP.push(p.x,p.y-.025,p.z);fillI.push(k,k+1,k+2,k,k+2,k+3,k+2,k+1,k,k+3,k+2,k);
+ }
+
  for(const e of boundary.values()){
  if(e.count!==1)continue;const {a,b,inside}=e;const d=b.clone().sub(a);if(Math.hypot(d.x,d.z)<.15)continue;const mid=a.clone().add(b).mulScalar(.5),side=V(d.z,0,-d.x).normalize();if(side.dot(inside.clone().sub(mid))>0)side.mulScalar(-1);
  // Reject unmatched seams where another drivable surface continues beyond the edge.
  let continuation=false;for(const t of [.2,.5,.8])for(const offset of [.25,.65,1.2,2,3,4,5]){const p=a.clone().lerp(a,b,t).add(side.clone().mulScalar(offset));const hit=app.systems.rigidbody!.raycastFirst(p.clone().add(V(0,1.1,0)),p.clone().sub(V(0,1.1,0)));if(hit&&Math.abs(hit.normal.y)>.55)continuation=true;}
- if(continuation)continue;
+ if(continuation){bridge(a,b,side);continue;}
  // Interior holes must not produce walls. Check for road on the far side of a missing strip.
  let across=false;for(const offset of [6,8,10,12]){const p=mid.clone().add(side.clone().mulScalar(offset));const hit=app.systems.rigidbody!.raycastFirst(p.clone().add(V(0,2,0)),p.clone().sub(V(0,2,0)));if(hit&&Math.abs(hit.normal.y)>.55){across=true;break;}}
- if(across)continue;
+ if(across){bridge(a,b,side);continue;}
  // Only longitudinal outer edges can become barriers; transverse mesh seams stay open.
  let near=Infinity,alignment=0;for(const s of segments){const ax=s.a.x*1.05/1.15,az=s.a.z*1.05/1.15,dx=s.dx*1.05/1.15,dz=s.dz*1.05/1.15;const t=Math.max(0,Math.min(1,((mid.x-ax)*dx+(mid.z-az)*dz)/(dx*dx+dz*dz)));const dist=Math.hypot(mid.x-ax-t*dx,mid.z-az-t*dz);if(dist<near){near=dist;alignment=Math.abs((d.x*dx+d.z*dz)/(Math.hypot(d.x,d.z)*Math.hypot(dx,dz)));}}
  if(alignment<.55||near<4.8)continue;
@@ -71,6 +78,8 @@ if(akina){
  const q=pp.length/3;for(const p of [a,b,b.clone().add(side.clone().mulScalar(7)),a.clone().add(side.clone().mulScalar(7))])pp.push(p.x,p.y-.18,p.z);ii.push(q,q+1,q+2,q,q+2,q+3);
  }
  boundary.clear();
+ if(fillI.length){const mesh=new pc.Mesh(app.graphicsDevice);mesh.setPositions(fillP);mesh.setIndices(fillI);mesh.update();const graph=new pc.GraphNode(),model=new pc.Model();model.graph=graph;model.meshInstances=[new pc.MeshInstance(mesh,asphalt,graph)];const e=new pc.Entity('Akina road gap repair');app.root.addChild(e);e.addComponent('collision',{type:'mesh',model});e.addComponent('rigidbody',{type:'static',friction:1});const visual=new pc.Mesh(app.graphicsDevice);visual.setPositions(fillP);visual.setIndices(fillI.filter((_,i)=>i%12<6));visual.setNormals(pc.calculateNormals(fillP,fillI.filter((_,i)=>i%12<6)));visual.update();e.addComponent('render',{meshInstances:[new pc.MeshInstance(visual,asphalt)],castShadows:false});}
+
  if(wi.length){const mesh=new pc.Mesh(app.graphicsDevice);mesh.setPositions(wp);mesh.setIndices(wi);mesh.update();const graph=new pc.GraphNode(),model=new pc.Model();model.graph=graph;model.meshInstances=[new pc.MeshInstance(mesh,earth,graph)];const body=new pc.Entity('Akina continuous boundary');app.root.addChild(body);body.addComponent('collision',{type:'mesh',model});body.addComponent('rigidbody',{type:'static',friction:.2});}
  if(ii.length){const mesh=new pc.Mesh(app.graphicsDevice);mesh.setPositions(pp);mesh.setIndices(ii);mesh.setNormals(pc.calculateNormals(pp,ii));mesh.update();earth.cull=pc.CULLFACE_NONE;earth.update();const e=new pc.Entity('Akina visual shoulder');app.root.addChild(e);e.addComponent('render',{meshInstances:[new pc.MeshInstance(mesh,earth)],castShadows:false});}
  const ordered=roads.filter(r=>r.id>=2&&r.id<=43&&r.id!==24).sort((a,b)=>a.id-b.id);if(ordered.length<30)throw new Error('Akina road meshes missing');
