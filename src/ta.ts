@@ -269,6 +269,8 @@ for(let sub=0;sub<steps;sub++){
  if(hand&&rear)omega[i]=0;
  let fx=0,fy=0,wheelReaction=0;
  if(c){
+ const driftTireMix=name==='RB34'?Math.max(hand&&rear?1:0,Math.max(0,Math.min(1,(Math.abs(slipAngle)-6)/14)),rear&&throttle?Math.max(0,Math.min(1,((omega[i]*rad-c.long)/Math.hypot(7,c.long)-.12)/.30)):0):1;
+ let gripX=0,gripY=0;
  if(name==='RB34'){
  const cap=c.load*1.85*Math.pow(Math.max(.15,c.load/(mass*9.81/4)),-.12);
  const denom=Math.hypot(4,c.long);
@@ -282,8 +284,9 @@ for(let sub=0;sub<steps;sub++){
  const curveForce=(x:number,peak:number,slide:number)=>{const q=Math.abs(x)/peak;return Math.sign(x)*(q<=1?Math.sin(q*Math.PI/2):slide+(1-slide)*Math.exp(-Math.pow((q-1)*1.5,2)));};
  const x=curveForce(sx,.16,.88),y=curveForce(sy,rear?.22:.16,rear?.72:.82);
  const norm=Math.max(1,Math.hypot(x,y));
- fx=cap*x/norm;fy=cap*y/norm;wheelReaction=fx;
- }else{
+ fx=cap*x/norm;fy=cap*y/norm;wheelReaction=fx;gripX=fx;gripY=fy;
+ }
+ if(driftTireMix>0){
  const trailBrake=name==='RB34'&&!waiting&&!reversing&&!hand?brakePressure*Math.max(0,Math.min(1,(30-Math.abs(slipAngle))/20)):0;const cap=c.load*1.85*Math.pow(Math.max(.15,c.load/(mass*9.81/4)),-.12)*(rear?1-.05*trailBrake:1+.10*trailBrake);
  const denom=Math.hypot(7, c.long);
  const rearSlipAngle=Math.atan2(Math.abs(c.lat),Math.max(1,Math.abs(c.long)))*180/Math.PI;
@@ -311,6 +314,7 @@ for(let sub=0;sub<steps;sub++){
  const reactionRelief=spinAssist*.15*(1-.65*Math.max(0,Math.min(1,(rawLongSlip-.45)/.65)));
  wheelReaction=fx>0?fx*(1-reactionRelief):fx;
  }
+ if(name==='RB34'&&driftTireMix>0){fx=gripX+(fx-gripX)*driftTireMix;fy=gripY+(fy-gripY)*driftTireMix;wheelReaction=fx;}
  c.fx+=fx/steps;c.fy+=fy/steps;if(coupled){const forceX=c.f.clone().mulScalar(fx),forceY=c.r.clone().mulScalar(fy);deltaV.add(forceX.clone().add(forceY).mulScalar(h/mass));const moment=new pc.Vec3().cross(c.arm.clone().sub(up.clone().mulScalar(.08)),forceX).add(new pc.Vec3().cross(c.arm,forceY));deltaW.add(right.clone().mulScalar(moment.dot(right)*h/inertiaX)).add(up.clone().mulScalar(moment.dot(up)*h/inertiaY)).add(forward.clone().mulScalar(moment.dot(forward)*h/inertiaZ));}
  }
  if(!(hand&&rear)){let w=omega[i]+h*(drive-wheelReaction*rad-omega[i]*.08)/I;w=Math.sign(w)*Math.max(0,Math.abs(w)-h*brakeTorque/I);omega[i]=Math.max(-100,Math.min(450,w));}
