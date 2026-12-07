@@ -300,7 +300,7 @@ for(let sub=0;sub<steps;sub++){
  }
  // Arcade deep-drift wheelspin: reduce driveline reaction, not forward body force.
  const spinAssist=name==='RB34'&&rear&&throttle&&!hand&&!brake&&drive>0?Math.max(0,Math.min(1,(Math.abs(slipAngle)-30)/25))*Math.max(0,Math.min(1,(rearSlipAngle-22)/25))*gasInput:0;
- const reactionRelief=spinAssist*.30*(1-.65*Math.max(0,Math.min(1,(rawLongSlip-.45)/.65)));
+ const reactionRelief=spinAssist*.15*(1-.65*Math.max(0,Math.min(1,(rawLongSlip-.45)/.65)));
  wheelReaction=fx>0?fx*(1-reactionRelief):fx;
  c.fx+=fx/steps;c.fy+=fy/steps;if(coupled){const forceX=c.f.clone().mulScalar(fx),forceY=c.r.clone().mulScalar(fy);deltaV.add(forceX.clone().add(forceY).mulScalar(h/mass));const moment=new pc.Vec3().cross(c.arm.clone().sub(up.clone().mulScalar(.08)),forceX).add(new pc.Vec3().cross(c.arm,forceY));deltaW.add(right.clone().mulScalar(moment.dot(right)*h/inertiaX)).add(up.clone().mulScalar(moment.dot(up)*h/inertiaY)).add(forward.clone().mulScalar(moment.dot(forward)*h/inertiaZ));}
  }
@@ -317,7 +317,7 @@ const groundNormal=V(0,0,0);for(const c of contacts)groundNormal.add(c.normal);i
 const travel=vel.clone().sub(groundNormal.clone().mulScalar(vel.dot(groundNormal)));if(travel.lengthSq()>1e-6)travel.normalize();const poweredArcade=arcade&&throttle&&!brake&&!hand;const slopeRelief=poweredArcade?Math.min(1.65,Math.max(0,travel.y*9.81*.72)):0;if(slopeRelief>0)rb.applyForce(travel.clone().mulScalar(mass*slopeRelief));
 for(const c of contacts){
  if(waiting&&Math.abs(c.long)<1)c.fx=Math.max(-c.load*1.85,Math.min(c.load*1.85,mass*9.81*c.f.y/4-c.long*mass*3));
- const lateralForce=c.r.clone().mulScalar(c.fy);if(poweredArcade){const deep=Math.max(0,Math.min(1,(Math.abs(slipAngle)-24)/30));const drag=lateralForce.dot(travel);if(drag<0)lateralForce.add(travel.clone().mulScalar(-drag*deep*gasInput*.28));}rb.applyForce(c.r.clone().mulScalar(c.fy),c.arm);if(poweredArcade)rb.applyForce(lateralForce.clone().sub(c.r.clone().mulScalar(c.fy)));const pitchArm=c.arm.clone().sub(up.clone().mulScalar(.08));const deepDrive=Math.max(0,Math.min(1,(Math.abs(slipAngle)-30)/20));const redirect=c.k<2&&throttle&&c.fx>0?driftMix*(.65+.20*deepDrive):0;
+ const lateralForce=c.r.clone().mulScalar(c.fy);if(poweredArcade){const deep=Math.max(0,Math.min(1,(Math.abs(slipAngle)-24)/30));const drag=lateralForce.dot(travel);if(drag<0)lateralForce.add(travel.clone().mulScalar(-drag*deep*gasInput*.08));}rb.applyForce(c.r.clone().mulScalar(c.fy),c.arm);if(poweredArcade)rb.applyForce(lateralForce.clone().sub(c.r.clone().mulScalar(c.fy)));const pitchArm=c.arm.clone().sub(up.clone().mulScalar(.08));const deepDrive=Math.max(0,Math.min(1,(Math.abs(slipAngle)-30)/20));const redirect=c.k<2&&throttle&&c.fx>0?driftMix*(.65+.20*deepDrive):0;
  const driveDirection=c.f.clone().mulScalar(1-redirect).add(travel.clone().mulScalar(redirect)).normalize();
  rb.applyForce(driveDirection.mulScalar(c.fx),pitchArm);
 }
@@ -325,7 +325,7 @@ for(const c of contacts){
 if(arcade&&driftMix>0){
  const beta=slipAngle*Math.PI/180,sign=Math.sign(beta);
  const counterInput=direction*sign;
- const pivotTest=new URLSearchParams(location.search).get('physics')!=='legacy';const desiredBeta=sign*(pivotTest?(hand?.76:Math.max(.20,Math.min(.98,.68-counterInput*(counterInput>0?.30:.24)))):(hand? .56:Math.max(.15,Math.min(.48,.32-counterInput*(counterInput>0?.09:.13)))));
+ const pivotTest=new URLSearchParams(location.search).get('physics')!=='legacy';const desiredBeta=sign*(pivotTest?(hand?.76:Math.max(.20,Math.min(.98,.50-counterInput*(counterInput>0?.16:.22)))):(hand? .56:Math.max(.15,Math.min(.48,.32-counterInput*(counterInput>0?.09:.13)))));
  const yaw=rb.angularVelocity.dot(groundNormal);
  const travelYaw=contacts.reduce((sum,c)=>sum+c.r.clone().mulScalar(c.fy).add(c.f.clone().mulScalar(c.fx)).dot(new pc.Vec3().cross(groundNormal,travel)),0)/(mass*Math.max(5,Math.hypot(vel.x,vel.z)));
  // Drift line control: lateral acceleration perpendicular to travel, applied at COM.
