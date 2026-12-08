@@ -334,20 +334,25 @@ for(const c of contacts){
  rb.applyForce(drive.clone().sub(longitudinal));
  appliedTireForce.add(lateral).add(drive);
 }
-if(arcade&&controlMix>0){
+const shallowLineMix=arcade?clamp01((betaAbs-.035)/.12)*clamp01((.55-betaAbs)/.25)*forwardMotion*clamp01((1.48-betaAbs)/.40):0;
+const lineMix=Math.max(controlMix,shallowLineMix*.72);
+if(arcade&&lineMix>0){
  const sign=Math.sign(beta),counter=direction*sign;
  const travelRight=new pc.Vec3().cross(groundNormal,travel).normalize();
  const groundSpeed=Math.max(2,Math.hypot(vel.x,vel.z));
- const lineAccel=direction*4.6*controlMix*clamp01(groundSpeed/8);
+ const lineAccel=direction*4.6*lineMix*clamp01(groundSpeed/8);
  const lineForce=travelRight.clone().mulScalar(mass*lineAccel);
  rb.applyForce(lineForce);
  const travelYaw=(appliedTireForce.dot(travelRight)+mass*lineAccel)/(mass*groundSpeed);
- const desiredBeta=sign*(hand?.76:Math.max(.20,Math.min(.98,.50-counter*(counter>0?.16:.22))));
+ const deepTarget=Math.max(.20,Math.min(.98,.50-counter*(counter>0?.16:.22)));
+ const shallowTarget=Math.max(.06,Math.min(.24,betaAbs-counter*.06));
+ const shallowWeight=shallowLineMix*(1-controlMix);
+ const desiredBeta=sign*(hand?.76:deepTarget+(shallowTarget-deepTarget)*shallowWeight);
  const yaw=rb.angularVelocity.dot(groundNormal);
  const targetYaw=travelYaw+(beta-desiredBeta)*.95;
  const targetAccel=Math.max(-2.2,Math.min(2.2,(targetYaw-yaw)*2.1));
  driftYawAccel+=(targetAccel-driftYawAccel)*(1-Math.exp(-dt*5));
- rb.applyTorque(groundNormal.clone().mulScalar(inertiaY*driftYawAccel*controlMix));
+ rb.applyTorque(groundNormal.clone().mulScalar(inertiaY*driftYawAccel*lineMix));
 }else driftYawAccel=0;
 if(Math.abs(speed)>.1)rb.applyForce(forward.clone().mulScalar(-Math.sign(speed)*(.42*speed*speed+mass*9.81*.012)));
 for(let i=Math.max(0,near-15);i<Math.min(path.length,near+35);i++)if(pos.distance(path[i])<pos.distance(path[near]))near=i;if(started&&!done&&elapsed-replaySample>=.05){replaySample=elapsed;replayFrames.push({g:reversing?'R':String(gear+1),t:elapsed,p:pos.clone(),q:rot.clone(),rpm:engineRpm,v:Math.hypot(vel.x,vel.z)*3.6,w:wheelSpin,steer:steeringAngle(steer)});}if(started&&!done&&(akina?Math.hypot(pos.x-958.69,pos.z+877.04)<10&&Math.abs(pos.y-79.21)<5:near>=finishIndex-15)){done=true;input.clear();rb.linearVelocity=V();rb.angularVelocity=V();rb.enabled=false;const result=document.createElement('div');result.className='race-result';result.style.cssText='position:fixed;left:0;top:0;width:100%;height:100%;box-sizing:border-box;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,.75);color:white;gap:18px';const title=document.createElement('h1');title.textContent='FINISH';const time=document.createElement('h2');time.textContent=elapsed.toFixed(2)+' s';const retry=document.createElement('button');retry.textContent='RETRY';retry.onclick=()=>{result.remove();safeHistory=[];reset.click();};const back=document.createElement('button');back.textContent='HOME';back.onclick=()=>exit.click();const replay=document.createElement('button');replay.textContent='REPLAY';replay.onclick=()=>beginReplay(result);result.append(title,time,replay,retry,back);document.body.append(result);}if(waiting&&countTime<2){/* countdown camera already positioned */}else if(lookingBack){camera.setPosition(pos.clone().add(forward.clone().mulScalar(7)).add(up.clone().mulScalar(2.6)));camera.lookAt(pos.clone().add(up.clone().mulScalar(.5)).sub(forward.clone().mulScalar(4)),up);}else if(view===2){camera.setPosition(pos.clone().add(rot.transformVector(V(0,.65,is33?2.48:2.37))));camera.setRotation(rot.clone().mul(new pc.Quat().setFromEulerAngles(0,180,0)));}else{chaseNormal.lerp(chaseNormal,groundNormal,1-Math.exp(-dt*5)).normalize();const chaseUp=chaseNormal.clone();const bodyHeading=forward.clone().sub(chaseUp.clone().mulScalar(forward.dot(chaseUp))).normalize();const motion=vel.clone().sub(chaseUp.clone().mulScalar(vel.dot(chaseUp)));const motionMix=!reversing&&speed>2? .65*Math.max(0,Math.min(1,(motion.length()-3)/7)):0;const desiredHeading=bodyHeading.clone().mulScalar(1-motionMix).add(motion.normalize().mulScalar(motionMix)).normalize();if(chaseDir.lengthSq()<.01||chaseDir.dot(desiredHeading)<-.5)chaseDir.copy(desiredHeading);else chaseDir.lerp(chaseDir,desiredHeading,1-Math.exp(-dt*5)).normalize();const chaseHeading=chaseDir.clone().sub(chaseUp.clone().mulScalar(chaseDir.dot(chaseUp))).normalize();const target=pos.clone().sub(chaseHeading.clone().mulScalar((view===1?3.4:3.95)+Math.max(0,Math.min(.22,paceAccel*.035)))).add(chaseUp.clone().mulScalar(view===1?1.12:1.30));camera.setPosition(target);camera.lookAt(pos.clone().add(chaseUp.clone().mulScalar(.72)).add(chaseHeading.clone().mulScalar(4.0)),V(0,1,0).lerp(V(0,1,0),up,.16).normalize());}const rpm=engineRpm;drawMeter(rpm,Math.hypot(vel.x,vel.z)*3.6,reversing?'R':String(gear+1));const fps=document.getElementById('fps');if(fps)fps.textContent='FPS '+Math.round(app.timeScale/Math.max(.001,dt));if(!waiting&&audio&&osc&&subOsc&&gain&&filter){osc.frequency.setTargetAtTime(rpm/60,audio.currentTime,.025);subOsc.frequency.setTargetAtTime(rpm/60,audio.currentTime,.03);const loadSound=throttle?Math.max(0,Math.min(1,paceAccel/5)):0;filter.frequency.setTargetAtTime(250+rpm*.16+(throttle?160:0)+loadSound*180,audio.currentTime,.08);gain.gain.setTargetAtTime(throttle?(shiftLeft>0?.92:1.45+.35*loadSound):.70,audio.currentTime,.035);}taTime.textContent='TIME  '+Math.floor(elapsed/60)+':'+(elapsed%60).toFixed(2).padStart(5,'0');status.textContent=(akina?'AKINA PASS / ':'SHIRAMINE PASS / ')+name+' / '+Math.round(Math.hypot(vel.x,vel.z)*3.6)+' km/h / '+Math.round(rpm)+' rpm / '+(reversing?'R / ':(gear+1)+' G / ')+elapsed.toFixed(2)+' s'+(done?' FINISH':'');});camera.setPosition(car.getPosition().clone().sub(first.normalize().mulScalar(7)).add(V(0,3,0)));
