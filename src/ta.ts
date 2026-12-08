@@ -178,6 +178,21 @@ if(!wheel||/caliper|calliper/i.test(label))continue;const q=invCabin.transformPo
 if(name==='RB34'){const hubs=new Set<pc.GraphNode>();for(const mi of meshes){let n:pc.GraphNode|null=mi.node;while(n&&n!==model){if(/^(wheel|W[1-4])$/i.test(n.name)&&n.parent&&(/^W[1-4]$/.test(n.parent.name)||/^W[1-4]$/.test(n.name))){hubs.add(n);break;}n=n.parent;}}for(const n of hubs){const axis=V(1,0,0),pos=n.getLocalPosition().clone();if(n.parent!.getWorldTransform().transformVector(axis).dot(cabin.getRotation().transformVector(V(1,0,0)))<0)axis.mulScalar(-1);wheelNodes.push({node:n,rest:n.getLocalRotation().clone(),axis,position:pos,center:pos.clone()});}}
 else for(let i=0;i<4;i++){let bb:pc.BoundingBox|undefined;for(const b of boxes[i]){if(!bb)bb=b.clone();else bb.add(b);}if(!bb)continue;for(const n of groups[i]){if(!n.parent)continue;const inv=n.parent.getWorldTransform().clone().invert(),center=inv.transformPoint(bb.center);let worldAxis=cabin.getRotation().transformVector(V(1,0,0));if(name==='SR14'){let hub:pc.GraphNode|null=n;while(hub&&!/^wheels_rb:3DWheel (Front|Rear) [LR]$/.test(hub.name))hub=hub.parent;if(hub){worldAxis=hub.getWorldTransform().transformVector(V(1,0,0)).normalize();if(worldAxis.dot(cabin.getRotation().transformVector(V(1,0,0)))<0)worldAxis.mulScalar(-1);}}const axis=n.parent.getRotation().clone().invert().transformVector(worldAxis).normalize();wheelNodes.push({node:n,rest:n.getLocalRotation().clone(),axis,position:n.getLocalPosition().clone(),center});}}
 for(const w of wheelNodes){if(!w.node.parent)continue;const world=w.node.parent.getWorldTransform().transformPoint(w.center);w.front=invCabin.transformPoint(world).z<0;w.steerAxis=w.node.parent.getRotation().clone().invert().transformVector(cabin.getRotation().transformVector(V(0,1,0))).normalize();}
+// Separate caliper mesh instances from rotating wheel ancestors, retaining their bind transform.
+for(const mi of meshes){
+ const label=mi.node.name+' '+(mi.material?.name??'');
+ if(!/caliper|calliper|brake.?cal/i.test(label))continue;
+ let ancestor:pc.GraphNode|null=mi.node;
+ let hub:typeof wheelNodes[number]|undefined;
+ while(ancestor&&!hub){hub=wheelNodes.find(w=>w.node===ancestor);ancestor=ancestor.parent;}
+ if(!hub||!hub.node.parent||!mi.mesh||!mi.material)continue;
+ const parent=hub.node.parent;
+ const relative=new pc.Mat4().mul2(parent.getWorldTransform().clone().invert(),mi.node.getWorldTransform());
+ const fixed=new pc.Entity('Fixed brake caliper');parent.addChild(fixed);
+ fixed.setLocalPosition(relative.getTranslation());fixed.setLocalRotation(new pc.Quat().setFromMat4(relative));fixed.setLocalScale(relative.getScale());
+ fixed.addComponent('render',{meshInstances:[new pc.MeshInstance(mi.mesh,mi.material,fixed)]});mi.visible=false;
+ wheelNodes.push({node:fixed,rest:fixed.getLocalRotation().clone(),axis:hub.axis.clone(),position:fixed.getLocalPosition().clone(),center:hub.center.clone(),front:hub.front,steerAxis:hub.steerAxis?.clone(),steerOnly:true});
+}
 for(const assembly of model.findByTag('custom-wheel')){const spin=assembly.findByName('Custom wheel spin');if(!spin||!assembly.parent)continue;const p=assembly.getLocalPosition().clone(),front=invCabin.transformPoint(assembly.getPosition()).z<0;wheelNodes.push({node:assembly,rest:assembly.getLocalRotation().clone(),axis:V(1,0,0),position:p,center:p.clone(),front,steerAxis:assembly.parent.getRotation().clone().invert().transformVector(cabin.getRotation().transformVector(V(0,1,0))),steerOnly:true});const sp=spin.getLocalPosition().clone();wheelNodes.push({node:spin,rest:spin.getLocalRotation().clone(),axis:V(1,0,0),position:sp,center:sp.clone()});}
 let wheelSpin=0;
 
