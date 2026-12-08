@@ -362,12 +362,14 @@ if(arcade&&lineMix>0){
  const lineForce=travelRight.clone().mulScalar(mass*lineAccel);
  rb.applyForce(lineForce);
  const travelYaw=(appliedTireForce.dot(travelRight)+mass*lineAccel)/(mass*groundSpeed);
- const deepTarget=Math.max(.12,Math.min(.85,.36-counter*(counter>0?.16:.22)-.14*gasInput));
- const shallowTarget=Math.max(.045,Math.min(.22,betaAbs-counter*.06-.05*gasInput));
+ const deepTarget=Math.max(.16,Math.min(.85,.36-counter*(counter>0?.16:.22)));
+ const shallowTarget=Math.max(.045,Math.min(.26,betaAbs-counter*.045));
  const shallowWeight=shallowLineMix*(1-controlMix);
- const desiredBeta=sign*(hand?.76:deepTarget+(shallowTarget-deepTarget)*shallowWeight);
+ const naturalTarget=deepTarget+(shallowTarget-deepTarget)*shallowWeight;
+ const sustain=poweredArcade?gasInput*clamp01((betaAbs-.065)/.10)*clamp01((.60-betaAbs)/.25):0;
+ const desiredBeta=sign*(hand?.76:naturalTarget+(Math.max(.18,Math.min(.32,betaAbs-counter*.045))-naturalTarget)*sustain);
  const yaw=rb.angularVelocity.dot(groundNormal);
- const targetYaw=travelYaw+(beta-desiredBeta)*1.25;
+ const targetYaw=travelYaw+(beta-desiredBeta)*(1.25-.30*sustain);
  const targetAccel=Math.max(-2.5,Math.min(2.5,(targetYaw-yaw)*2.6));
  driftYawAccel+=(targetAccel-driftYawAccel)*(1-Math.exp(-dt*5));
  rb.applyTorque(groundNormal.clone().mulScalar(inertiaY*driftYawAccel*lineMix));
