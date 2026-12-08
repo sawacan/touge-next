@@ -222,7 +222,7 @@ for(const z of [-wb/2,wb/2])for(const x of [-(spec.width/2-.16),spec.width/2-.16
  if(!hit){brush[i]=0;longBrush[i]=NaN;continue;}
  const normal=hit.normal,contact=hit.point.clone().sub(pos),pv=vel.clone().add(new pc.Vec3().cross(rb.angularVelocity,contact));
  const compression=.49-origin.distance(hit.point);
- const load=Math.max(0,Math.min(mass*15,compression*mass*24-pv.dot(normal)*mass*(name==='RB34'?2.65:2.3)));
+ const load=Math.max(0,Math.min(mass*15,compression*mass*24-pv.dot(normal)*mass*(name==='RB34'?2.85:2.3)));
  const f=new pc.Quat().setFromAxisAngle(up,z>0?steeringAngle(steer):0).transformVector(forward);
  f.sub(normal.clone().mulScalar(f.dot(normal))).normalize();
  const r=new pc.Vec3().cross(normal,f).normalize(),long=pv.dot(f),lat=pv.dot(r);
@@ -244,9 +244,10 @@ if(!waiting&&!hand&&!reversing&&groundKmh<8&&gear>0){gear=0;shiftLeft=0;shiftCoo
 if(!waiting&&!hand&&!reversing&&shiftLeft===0&&shiftCooldown===0){
  const score=(g:number)=>{const rpm=predictedWheel*ratios[g]*finalDrive;if(rpm>7900)return -1;const force=torqueAt(Math.max(900,rpm))*ratios[g]*finalDrive/tireRadius;return force*Math.min(1,rpm/3000)* (g<gear?1-.12*slipRisk-.08*Math.min(1,Math.abs(slipAngle)/60):1);};
  const current=score(gear),rpm=predictedWheel*ratios[gear]*finalDrive;
- const lower=gear>0&&(gear!==1||groundKmh<12&&!drifting)?score(gear-1):-1;
+ const exitDemand=name==='RB34'&&gasInput>.55&&Math.abs(slipAngle)>7&&Math.abs(slipAngle)<38;
+ const lower=gear>0&&(gear!==1||groundKmh<12&&!drifting||exitDemand&&groundKmh<38)?score(gear-1):-1;
  const upper=gear<ratios.length-1?score(gear+1):-1;
- const down=lower>0&&(gasInput>.25?lower>current*(drifting?1.12:1.08)&&rpm<5300:groundKmh<20&&rpm<1700);
+ const down=lower>0&&(gasInput>.25?lower>current*(exitDemand?1.03:drifting?1.12:1.08)&&rpm<(exitDemand?5800:5300):groundKmh<20&&rpm<1700);
  downDemand=down?downDemand+dt:0;
  if(upper>0&&gasInput>.25&&(rpm>7500||rpm>6100&&upper>current*1.08)){gear++;shiftLeft=.16;shiftCooldown=.55;shiftBlend=0;shiftTorque=0;downDemand=0;}
  else if(down&&downDemand>.12){gear--;shiftLeft=.15;shiftCooldown=.48;shiftBlend=0;shiftTorque=0;downDemand=0;}
@@ -272,9 +273,11 @@ for(let sub=0;sub<steps;sub++){
  let clutchTorque=rawClutch;if(shiftBlend<1&&engage){const blend=shiftBlend*shiftBlend*(3-2*shiftBlend);const target=Math.max(-180,Math.min(800,rawClutch))*blend;const rate=drifting?3000:3800;shiftTorque+=Math.max(-rate*h,Math.min(rate*h,target-shiftTorque));clutchTorque=shiftTorque;}
  // Progressive clutch slip under powered deep drift prevents abrupt engine bog.
  if(name==='RB34'&&engage&&throttle&&!brake&&gasInput>.25&&groundKmh>4&&clutchTorque>0){
- const deep=Math.max(0,Math.min(1,(Math.abs(slipAngle)-32)/23));
- const demand=deep*Math.max(0,Math.min(1,(gasInput-.25)/.75));
- const floor=4300+900*demand;
+ const angle=Math.abs(slipAngle);
+ const deep=Math.max(0,Math.min(1,(angle-32)/23));
+ const exit=Math.max(0,Math.min(1,(angle-5)/9))*Math.max(0,Math.min(1,(42-angle)/16));
+ const demand=Math.max(deep,exit*.72)*Math.max(0,Math.min(1,(gasInput-.25)/.75));
+ const floor=4300+900*deep;
  const bog=Math.max(0,Math.min(1,(floor+500-rpm)/1100));
  const limit=Math.max(0,combustion+engineI*(motorOmega-floor*Math.PI/30)*5);
  clutchTorque+=(Math.min(clutchTorque,limit)-clutchTorque)*demand*bog;
