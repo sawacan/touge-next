@@ -292,7 +292,7 @@ for(let sub=0;sub<steps;sub++){
  if(name==='RB34'&&rear&&throttle&&!hand&&!brake&&rawLongSlip>0&&fx>0){
  const deep=Math.max(0,Math.min(1,(rearSlipAngle-30)/20));
  const powered=Math.max(0,Math.min(1,(rawLongSlip-.08)/.22));
- const allocation=(.48+.12*Math.max(0,1-Math.abs(speed)/12))*deep*powered;
+ const allocation=.30*deep*powered;
  const budget=Math.hypot(fx,fy);
  const targetX=fx+(budget-fx)*allocation;
  fy=Math.sign(fy)*Math.sqrt(Math.max(0,budget*budget-targetX*targetX));
@@ -330,7 +330,7 @@ for(const c of contacts){
  const blend=poweredArcade&&c.k<2&&c.fx>0?controlMix*gasInput*(.30+.15*clamp01((betaAbs-.52)/.35)):0;
  const drive=longitudinal.clone().lerp(longitudinal,travel.clone().mulScalar(c.fx),blend);
  rb.applyForce(lateral,c.arm);
- const rearTractionMix=poweredArcade&&c.k<2&&c.fx>0?.35:0;
+ const rearTractionMix=0;
  const tractionDelta=drive.clone().sub(longitudinal);
  rb.applyForce(longitudinal.clone().add(tractionDelta.clone().mulScalar(rearTractionMix)),c.arm.clone().sub(up.clone().mulScalar(.08)));
  rb.applyForce(tractionDelta.mulScalar(1-rearTractionMix));
@@ -342,17 +342,18 @@ if(arcade&&lineMix>0){
  const sign=Math.sign(beta),counter=direction*sign;
  const travelRight=new pc.Vec3().cross(groundNormal,travel).normalize();
  const groundSpeed=Math.max(2,Math.hypot(vel.x,vel.z));
- const lineAccel=direction*4.6*lineMix*clamp01(groundSpeed/8);
+ const entry=brake&&!hand?brakePressure*shallowLineMix:0;
+ const lineAccel=direction*(4.6*lineMix+1.2*entry)*clamp01(groundSpeed/8);
  const lineForce=travelRight.clone().mulScalar(mass*lineAccel);
  rb.applyForce(lineForce);
  const travelYaw=(appliedTireForce.dot(travelRight)+mass*lineAccel)/(mass*groundSpeed);
- const deepTarget=Math.max(.20,Math.min(.98,.50-counter*(counter>0?.16:.22)));
- const shallowTarget=Math.max(.06,Math.min(.24,betaAbs-counter*.06));
+ const deepTarget=Math.max(.12,Math.min(.85,.36-counter*(counter>0?.16:.22)-.14*gasInput));
+ const shallowTarget=Math.max(.045,Math.min(.22,betaAbs-counter*.06-.05*gasInput));
  const shallowWeight=shallowLineMix*(1-controlMix);
  const desiredBeta=sign*(hand?.76:deepTarget+(shallowTarget-deepTarget)*shallowWeight);
  const yaw=rb.angularVelocity.dot(groundNormal);
- const targetYaw=travelYaw+(beta-desiredBeta)*.95;
- const targetAccel=Math.max(-2.2,Math.min(2.2,(targetYaw-yaw)*2.1));
+ const targetYaw=travelYaw+(beta-desiredBeta)*1.25;
+ const targetAccel=Math.max(-2.5,Math.min(2.5,(targetYaw-yaw)*2.6));
  driftYawAccel+=(targetAccel-driftYawAccel)*(1-Math.exp(-dt*5));
  rb.applyTorque(groundNormal.clone().mulScalar(inertiaY*driftYawAccel*lineMix));
 }else driftYawAccel=0;
