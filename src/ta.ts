@@ -255,8 +255,15 @@ for(let sub=0;sub<steps;sub++){
  const rawClutch=launch?Math.max(-850,Math.min(850,coupling))*clutchEngagement*Math.min(1,Math.max(.15,(rpm-850)/1100)):coupling;
  if(shiftLeft>0){shiftBlend=0;shiftTorque=0;}else shiftBlend=Math.min(1,shiftBlend+h/(.16+.14*Math.min(1,Math.abs(slipAngle)/65)+.08*slipRisk));
  let clutchTorque=rawClutch;if(shiftBlend<1&&engage){const blend=shiftBlend*shiftBlend*(3-2*shiftBlend);const target=Math.max(-180,Math.min(800,rawClutch))*blend;const rate=drifting?3000:3800;shiftTorque+=Math.max(-rate*h,Math.min(rate*h,target-shiftTorque));clutchTorque=shiftTorque;}
- // Torque-limited clutch: retain engine torque during launch without angle-based load relief.
- if(name==='RB34'&&engage){const capacity=launch?850*clutchEngagement:850;clutchTorque=Math.max(-capacity,Math.min(capacity,clutchTorque));}
+ // Progressive clutch slip under powered deep drift prevents abrupt engine bog.
+ if(name==='RB34'&&engage&&throttle&&!brake&&gasInput>.25&&groundKmh>4&&clutchTorque>0){
+ const deep=Math.max(0,Math.min(1,(Math.abs(slipAngle)-32)/23));
+ const demand=deep*Math.max(0,Math.min(1,(gasInput-.25)/.75));
+ const floor=4300+900*demand;
+ const bog=Math.max(0,Math.min(1,(floor+500-rpm)/1100));
+ const limit=Math.max(0,combustion+engineI*(motorOmega-floor*Math.PI/30)*5);
+ clutchTorque+=(Math.min(clutchTorque,limit)-clutchTorque)*demand*bog;
+ }
  motorOmega=Math.max(65,Math.min(880,motorOmega+h*(combustion-clutchTorque)/engineI));
  const axle=clutchTorque*ratio*.85/2;
  const lockLimit=80+Math.abs(axle)*(axle>0?.68:.30);const lock=Math.max(-lockLimit,Math.min(lockLimit,(omega[0]-omega[1])*16));
@@ -269,24 +276,6 @@ for(let sub=0;sub<steps;sub++){
  if(hand&&rear)omega[i]=0;
  let fx=0,fy=0,wheelReaction=0;
  if(c){
- const driftTireMix=name==='RB34'?Math.max(hand&&rear?1:0,Math.max(0,Math.min(1,(Math.abs(slipAngle)-6)/14)),rear&&throttle?Math.max(0,Math.min(1,((omega[i]*rad-c.long)/Math.hypot(7,c.long)-.12)/.30)):0):1;
- let gripX=0,gripY=0;
- if(name==='RB34'){
- const cap=c.load*1.85*Math.pow(Math.max(.15,c.load/(mass*9.81/4)),-.12);
- const denom=Math.hypot(4,c.long);
- const sxTarget=(omega[i]*rad-c.long)/denom;
- const syTarget=-c.lat/denom;
- const rate=Math.max(4,Math.abs(c.long));
- if(!Number.isFinite(longBrush[i]))longBrush[i]=sxTarget;
- longBrush[i]+=(sxTarget-longBrush[i])*(1-Math.exp(-h*rate/.16));
- brush[i]+=(-syTarget-brush[i])*(1-Math.exp(-h*rate/(rear?.38:.30)));
- const sx=hand&&rear?sxTarget:longBrush[i],sy=-brush[i];
- const curveForce=(x:number,peak:number,slide:number)=>{const q=Math.abs(x)/peak;return Math.sign(x)*(q<=1?Math.sin(q*Math.PI/2):slide+(1-slide)*Math.exp(-Math.pow((q-1)*1.5,2)));};
- const x=curveForce(sx,.16,.88),y=curveForce(sy,rear?.22:.16,rear?.72:.82);
- const norm=Math.max(1,Math.hypot(x,y));
- fx=cap*x/norm;fy=cap*y/norm;wheelReaction=fx;gripX=fx;gripY=fy;
- }
- if(driftTireMix>0){
  const trailBrake=name==='RB34'&&!waiting&&!reversing&&!hand?brakePressure*Math.max(0,Math.min(1,(30-Math.abs(slipAngle))/20)):0;const cap=c.load*1.85*Math.pow(Math.max(.15,c.load/(mass*9.81/4)),-.12)*(rear?1-.05*trailBrake:1+.10*trailBrake);
  const denom=Math.hypot(7, c.long);
  const rearSlipAngle=Math.atan2(Math.abs(c.lat),Math.max(1,Math.abs(c.long)))*180/Math.PI;
@@ -313,8 +302,6 @@ for(let sub=0;sub<steps;sub++){
  const spinAssist=name==='RB34'&&rear&&throttle&&!hand&&!brake&&drive>0?Math.max(0,Math.min(1,(Math.abs(slipAngle)-30)/25))*Math.max(0,Math.min(1,(rearSlipAngle-22)/25))*gasInput:0;
  const reactionRelief=spinAssist*.15*(1-.65*Math.max(0,Math.min(1,(rawLongSlip-.45)/.65)));
  wheelReaction=fx>0?fx*(1-reactionRelief):fx;
- }
- if(name==='RB34'&&driftTireMix>0){fx=gripX+(fx-gripX)*driftTireMix;fy=gripY+(fy-gripY)*driftTireMix;wheelReaction=fx;}
  c.fx+=fx/steps;c.fy+=fy/steps;if(coupled){const forceX=c.f.clone().mulScalar(fx),forceY=c.r.clone().mulScalar(fy);deltaV.add(forceX.clone().add(forceY).mulScalar(h/mass));const moment=new pc.Vec3().cross(c.arm.clone().sub(up.clone().mulScalar(.08)),forceX).add(new pc.Vec3().cross(c.arm,forceY));deltaW.add(right.clone().mulScalar(moment.dot(right)*h/inertiaX)).add(up.clone().mulScalar(moment.dot(up)*h/inertiaY)).add(forward.clone().mulScalar(moment.dot(forward)*h/inertiaZ));}
  }
  if(!(hand&&rear)){let w=omega[i]+h*(drive-wheelReaction*rad-omega[i]*.08)/I;w=Math.sign(w)*Math.max(0,Math.abs(w)-h*brakeTorque/I);omega[i]=Math.max(-100,Math.min(450,w));}
@@ -340,7 +327,7 @@ for(const c of contacts){
  const lateral=c.r.clone().mulScalar(c.fy);
  const longitudinal=c.f.clone().mulScalar(c.fx);
  // Preserve shallow drift steering authority; only blend powered rear force modestly.
- const blend=poweredArcade&&c.k<2&&c.fx>0?controlMix*gasInput*.30:0;
+ const blend=poweredArcade&&c.k<2&&c.fx>0?controlMix*gasInput*(.30+.15*clamp01((betaAbs-.52)/.35)):0;
  const drive=longitudinal.clone().lerp(longitudinal,travel.clone().mulScalar(c.fx),blend);
  rb.applyForce(lateral,c.arm);
  rb.applyForce(longitudinal,c.arm.clone().sub(up.clone().mulScalar(.08)));
@@ -351,7 +338,7 @@ if(arcade&&controlMix>0){
  const sign=Math.sign(beta),counter=direction*sign;
  const travelRight=new pc.Vec3().cross(groundNormal,travel).normalize();
  const groundSpeed=Math.max(2,Math.hypot(vel.x,vel.z));
- const lineAccel=direction*3.6*controlMix*clamp01(groundSpeed/8);
+ const lineAccel=direction*4.6*controlMix*clamp01(groundSpeed/8);
  const lineForce=travelRight.clone().mulScalar(mass*lineAccel);
  rb.applyForce(lineForce);
  const travelYaw=(appliedTireForce.dot(travelRight)+mass*lineAccel)/(mass*groundSpeed);
