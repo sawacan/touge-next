@@ -212,7 +212,7 @@ for(const z of [-wb/2,wb/2])for(const x of [-(spec.width/2-.16),spec.width/2-.16
  f.sub(normal.clone().mulScalar(f.dot(normal))).normalize();
  const r=new pc.Vec3().cross(normal,f).normalize(),long=pv.dot(f),lat=pv.dot(r);
  if(!Number.isFinite(omega[i]))omega[i]=long/tireRadius;
- contacts.push({k:i,compression,normal,offset,load,f,r,arm:offset.clone().add(contact.clone().sub(offset).mulScalar(name==='RB34'?.72:.45)),long,lat,fx:0,fy:0});
+ contacts.push({k:i,compression,normal,offset,load,f,r,arm:offset.clone().add(contact.clone().sub(offset).mulScalar(.45)),long,lat,fx:0,fy:0});
 }
 for(const c of contacts){const other=contacts.find(v=>v.k===(c.k^1));if(other)c.load=Math.max(0,c.load+(c.compression-other.compression)*mass*1.2);rb.applyForce(c.normal.clone().mulScalar(c.load),c.offset);}
 for(let i=0;i<4;i++)if(!Number.isFinite(omega[i]))omega[i]=speed/tireRadius;
@@ -302,7 +302,7 @@ for(let sub=0;sub<steps;sub++){
  const spinAssist=name==='RB34'&&rear&&throttle&&!hand&&!brake&&drive>0?Math.max(0,Math.min(1,(Math.abs(slipAngle)-30)/25))*Math.max(0,Math.min(1,(rearSlipAngle-22)/25))*gasInput:0;
  const reactionRelief=spinAssist*.15*(1-.65*Math.max(0,Math.min(1,(rawLongSlip-.45)/.65)));
  wheelReaction=fx>0?fx*(1-reactionRelief):fx;
- c.fx+=fx/steps;c.fy+=fy/steps;if(coupled){const forceX=c.f.clone().mulScalar(fx),forceY=c.r.clone().mulScalar(fy);deltaV.add(forceX.clone().add(forceY).mulScalar(h/mass));const moment=new pc.Vec3().cross(c.arm.clone().sub(up.clone().mulScalar(name==='RB34'?.025:.08)),forceX).add(new pc.Vec3().cross(c.arm,forceY));deltaW.add(right.clone().mulScalar(moment.dot(right)*h/inertiaX)).add(up.clone().mulScalar(moment.dot(up)*h/inertiaY)).add(forward.clone().mulScalar(moment.dot(forward)*h/inertiaZ));}
+ c.fx+=fx/steps;c.fy+=fy/steps;if(coupled){const forceX=c.f.clone().mulScalar(fx),forceY=c.r.clone().mulScalar(fy);deltaV.add(forceX.clone().add(forceY).mulScalar(h/mass));const moment=new pc.Vec3().cross(c.arm.clone().sub(up.clone().mulScalar(.08)),forceX).add(new pc.Vec3().cross(c.arm,forceY));deltaW.add(right.clone().mulScalar(moment.dot(right)*h/inertiaX)).add(up.clone().mulScalar(moment.dot(up)*h/inertiaY)).add(forward.clone().mulScalar(moment.dot(forward)*h/inertiaZ));}
  }
  if(!(hand&&rear)){let w=omega[i]+h*(drive-wheelReaction*rad-omega[i]*.08)/I;w=Math.sign(w)*Math.max(0,Math.abs(w)-h*brakeTorque/I);omega[i]=Math.max(-100,Math.min(450,w));}
  }
@@ -330,8 +330,10 @@ for(const c of contacts){
  const blend=poweredArcade&&c.k<2&&c.fx>0?controlMix*gasInput*(.30+.15*clamp01((betaAbs-.52)/.35)):0;
  const drive=longitudinal.clone().lerp(longitudinal,travel.clone().mulScalar(c.fx),blend);
  rb.applyForce(lateral,c.arm);
- rb.applyForce(longitudinal,c.arm.clone().sub(up.clone().mulScalar(name==='RB34'?.025:.08)));
- rb.applyForce(drive.clone().sub(longitudinal));
+ const rearTractionMix=poweredArcade&&c.k<2&&c.fx>0?.35:0;
+ const tractionDelta=drive.clone().sub(longitudinal);
+ rb.applyForce(longitudinal.clone().add(tractionDelta.clone().mulScalar(rearTractionMix)),c.arm.clone().sub(up.clone().mulScalar(.08)));
+ rb.applyForce(tractionDelta.mulScalar(1-rearTractionMix));
  appliedTireForce.add(lateral).add(drive);
 }
 const shallowLineMix=arcade?clamp01((betaAbs-.035)/.12)*clamp01((.55-betaAbs)/.25)*forwardMotion*clamp01((1.48-betaAbs)/.40):0;
@@ -342,8 +344,7 @@ if(arcade&&lineMix>0){
  const groundSpeed=Math.max(2,Math.hypot(vel.x,vel.z));
  const lineAccel=direction*4.6*lineMix*clamp01(groundSpeed/8);
  const lineForce=travelRight.clone().mulScalar(mass*lineAccel);
- const front=contacts.filter(c=>c.k>=2);const frontArm=front.reduce((v,c)=>v.add(c.arm),V()).mulScalar(1/Math.max(1,front.length));
- if(front.length){rb.applyForce(lineForce.clone().mulScalar(.25),frontArm);rb.applyForce(lineForce.clone().mulScalar(.75));}else rb.applyForce(lineForce);
+ rb.applyForce(lineForce);
  const travelYaw=(appliedTireForce.dot(travelRight)+mass*lineAccel)/(mass*groundSpeed);
  const deepTarget=Math.max(.20,Math.min(.98,.50-counter*(counter>0?.16:.22)));
  const shallowTarget=Math.max(.06,Math.min(.24,betaAbs-counter*.06));
@@ -355,8 +356,11 @@ if(arcade&&lineMix>0){
  driftYawAccel+=(targetAccel-driftYawAccel)*(1-Math.exp(-dt*5));
  rb.applyTorque(groundNormal.clone().mulScalar(inertiaY*driftYawAccel*lineMix));
 }else driftYawAccel=0;
-// Progressive anti-roll safety, independent of yaw and normal suspension motion.
-if(name==='RB34'&&!waiting){const refUp=contacts.length>=2?groundNormal:V(0,1,0);const roll=Math.atan2(right.dot(refUp),up.dot(refUp));const rollRate=rb.angularVelocity.dot(forward);const excess=Math.max(0,Math.abs(roll)-.20);const restoring=Math.sign(roll)*excess*24;rb.applyTorque(forward.clone().mulScalar(inertiaZ*(restoring-rollRate*(1.8+Math.min(5,excess*10)))));if(up.dot(refUp)<.45){const axis=new pc.Vec3().cross(up,refUp);rb.applyTorque(axis.mulScalar(mass*18));}}
+// Recover excessive tilt without trapping the chassis against suspension forces.
+if(name==='RB34'&&!waiting&&up.y<.72){
+ const flat=V(forward.x,0,forward.z);
+ if(flat.lengthSq()>.01){flat.normalize();const yaw=Math.atan2(flat.x,flat.z)*180/Math.PI;const savedVelocity=rb.linearVelocity.clone();const savedYaw=rb.angularVelocity.y;rb.teleport(pos.clone().add(V(0,.12,0)),new pc.Quat().setFromEulerAngles(0,yaw,0));rb.linearVelocity=V(savedVelocity.x,Math.max(-1,Math.min(1,savedVelocity.y)),savedVelocity.z);rb.angularVelocity=V(0,savedYaw,0);}
+}
 if(Math.abs(speed)>.1)rb.applyForce(forward.clone().mulScalar(-Math.sign(speed)*(.42*speed*speed+mass*9.81*.012)));
 for(let i=Math.max(0,near-15);i<Math.min(path.length,near+35);i++)if(pos.distance(path[i])<pos.distance(path[near]))near=i;if(started&&!done&&elapsed-replaySample>=.05){replaySample=elapsed;replayFrames.push({g:reversing?'R':String(gear+1),t:elapsed,p:pos.clone(),q:rot.clone(),rpm:engineRpm,v:Math.hypot(vel.x,vel.z)*3.6,w:wheelSpin,steer:steeringAngle(steer)});}if(started&&!done&&(akina?Math.hypot(pos.x-958.69,pos.z+877.04)<10&&Math.abs(pos.y-79.21)<5:near>=finishIndex-15)){done=true;input.clear();rb.linearVelocity=V();rb.angularVelocity=V();rb.enabled=false;const result=document.createElement('div');result.className='race-result';result.style.cssText='position:fixed;left:0;top:0;width:100%;height:100%;box-sizing:border-box;z-index:60;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,.75);color:white;gap:18px';const title=document.createElement('h1');title.textContent='FINISH';const time=document.createElement('h2');time.textContent=elapsed.toFixed(2)+' s';const retry=document.createElement('button');retry.textContent='RETRY';retry.onclick=()=>{result.remove();safeHistory=[];reset.click();};const back=document.createElement('button');back.textContent='HOME';back.onclick=()=>exit.click();const replay=document.createElement('button');replay.textContent='REPLAY';replay.onclick=()=>beginReplay(result);result.append(title,time,replay,retry,back);document.body.append(result);}if(waiting&&countTime<2){/* countdown camera already positioned */}else if(lookingBack){camera.setPosition(pos.clone().add(forward.clone().mulScalar(7)).add(up.clone().mulScalar(2.6)));camera.lookAt(pos.clone().add(up.clone().mulScalar(.5)).sub(forward.clone().mulScalar(4)),up);}else if(view===2){camera.setPosition(pos.clone().add(rot.transformVector(V(0,.65,is33?2.48:2.37))));camera.setRotation(rot.clone().mul(new pc.Quat().setFromEulerAngles(0,180,0)));}else{chaseNormal.lerp(chaseNormal,groundNormal,1-Math.exp(-dt*5)).normalize();const chaseUp=chaseNormal.clone();const bodyHeading=forward.clone().sub(chaseUp.clone().mulScalar(forward.dot(chaseUp))).normalize();const motion=vel.clone().sub(chaseUp.clone().mulScalar(vel.dot(chaseUp)));const motionMix=!reversing&&speed>2? .65*Math.max(0,Math.min(1,(motion.length()-3)/7)):0;const desiredHeading=bodyHeading.clone().mulScalar(1-motionMix).add(motion.normalize().mulScalar(motionMix)).normalize();if(chaseDir.lengthSq()<.01||chaseDir.dot(desiredHeading)<-.5)chaseDir.copy(desiredHeading);else chaseDir.lerp(chaseDir,desiredHeading,1-Math.exp(-dt*5)).normalize();const chaseHeading=chaseDir.clone().sub(chaseUp.clone().mulScalar(chaseDir.dot(chaseUp))).normalize();const target=pos.clone().sub(chaseHeading.clone().mulScalar((view===1?3.4:3.95)+Math.max(0,Math.min(.22,paceAccel*.035)))).add(chaseUp.clone().mulScalar(view===1?1.12:1.30));camera.setPosition(target);camera.lookAt(pos.clone().add(chaseUp.clone().mulScalar(.72)).add(chaseHeading.clone().mulScalar(4.0)),V(0,1,0).lerp(V(0,1,0),up,.16).normalize());}const rpm=engineRpm;drawMeter(rpm,Math.hypot(vel.x,vel.z)*3.6,reversing?'R':String(gear+1));const fps=document.getElementById('fps');if(fps)fps.textContent='FPS '+Math.round(app.timeScale/Math.max(.001,dt));if(!waiting&&audio&&osc&&subOsc&&gain&&filter){osc.frequency.setTargetAtTime(rpm/60,audio.currentTime,.025);subOsc.frequency.setTargetAtTime(rpm/60,audio.currentTime,.03);const loadSound=throttle?Math.max(0,Math.min(1,paceAccel/5)):0;filter.frequency.setTargetAtTime(250+rpm*.16+(throttle?160:0)+loadSound*180,audio.currentTime,.08);gain.gain.setTargetAtTime(throttle?(shiftLeft>0?.92:1.45+.35*loadSound):.70,audio.currentTime,.035);}taTime.textContent='TIME  '+Math.floor(elapsed/60)+':'+(elapsed%60).toFixed(2).padStart(5,'0');status.textContent=(akina?'AKINA PASS / ':'SHIRAMINE PASS / ')+name+' / '+Math.round(Math.hypot(vel.x,vel.z)*3.6)+' km/h / '+Math.round(rpm)+' rpm / '+(reversing?'R / ':(gear+1)+' G / ')+elapsed.toFixed(2)+' s'+(done?' FINISH':'');});camera.setPosition(car.getPosition().clone().sub(first.normalize().mulScalar(7)).add(V(0,3,0)));
 }
