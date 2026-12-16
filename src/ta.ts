@@ -230,6 +230,59 @@ for(const z of [-wb/2,wb/2])for(const x of [-(spec.width/2-.16),spec.width/2-.16
  contacts.push({k:i,compression,normal,offset,load,f,r,arm:offset.clone().add(contact.clone().sub(offset).mulScalar(.45)),long,lat,fx:0,fy:0});
 }
 for(const c of contacts){const other=contacts.find(v=>v.k===(c.k^1));if(other)c.load=Math.max(0,c.load+(c.compression-other.compression)*mass*1.2);rb.applyForce(c.normal.clone().mulScalar(c.load),c.offset);}
+const groundNormal=V(0,0,0);for(const c of contacts)groundNormal.add(c.normal);if(groundNormal.lengthSq()>1e-6)groundNormal.normalize();else groundNormal.copy(up);
+if(name==='RB34'){
+ // Standalone arcade dynamics: speed, path curvature and body slip share one state.
+ const clamp=(v:number,a:number,b:number)=>Math.max(a,Math.min(b,v));
+ const smooth=(v:number)=>{const t=clamp(v,0,1);return t*t*(3-2*t);};
+ const plane=vel.clone().sub(groundNormal.clone().mulScalar(vel.dot(groundNormal)));
+ const v=plane.length(),f=forward.clone().sub(groundNormal.clone().mulScalar(forward.dot(groundNormal))).normalize();
+ const travel=v>.4?plane.clone().mulScalar(1/v):f.clone();
+ const side=new pc.Vec3().cross(groundNormal,travel).normalize();
+ const beta=Math.atan2(vel.dot(right),vel.dot(forward));
+ const gas=waiting?0:gasInput,stop=waiting?1:brakeInput;
+ const grip=clamp(contacts.reduce((sum,c)=>sum+c.load,0)/(mass*9.81),0,1.15);
+ const active=!waiting&&!reversing&&v>3&&contacts.length>=2;
+ const turn=direction;
+ const initiate=active?smooth((v-4)/9)*Math.abs(turn)*Math.max(hand?1:0,stop*.85,gas*.36):0;
+ const carry=active?smooth((Math.abs(beta)-.07)/.17)*gas:0;
+ const driftGoal=active?Math.max(initiate,carry*.85):0;
+ driftYawAccel+=(driftGoal-driftYawAccel)*(1-Math.exp(-dt*(driftGoal>driftYawAccel?4:2.8)));
+ const drift=clamp(driftYawAccel,0,1);
+ const counter=turn*Math.sign(beta)>0&&Math.abs(beta)>.10;
+ const lineInput=turn*(counter?1-.65*drift:1);
+ const lateralGoal=clamp(lineInput*v*v/(wb*(1+v*.065))* .30,-10.5,10.5)*(1+.22*stop);
+ const yawPath=v>1?lateralGoal/v:0;
+ const betaSign=Math.abs(beta)>.07?Math.sign(beta):-Math.sign(turn);
+ const desiredBeta=betaSign*drift*(hand?.72:.20+.14*gas)*(counter?1-.65*Math.abs(turn):1);
+ const yawGoal=yawPath+(beta-desiredBeta)*2.1;
+ const yawRate=rb.angularVelocity.dot(groundNormal);
+ const yawInertia=mass*(spec.length*spec.length+spec.width*spec.width)/12;
+ if(contacts.length>=2&&!waiting&&!reversing){
+ rb.applyForce(side.clone().mulScalar(mass*lateralGoal*grip));
+ rb.applyTorque(groundNormal.clone().mulScalar(yawInertia*clamp((yawGoal-yawRate)*4,-4,4)*grip));
+ }
+ // Road-speed based transmission; slip raises RPM only modestly, never selects gears.
+ const wheelRPM=v/tireRadius*30/Math.PI;
+ shiftLeft=Math.max(0,shiftLeft-dt);shiftCooldown=Math.max(0,shiftCooldown-dt);
+ const rpmFor=(g:number)=>wheelRPM*ratios[g]*finalDrive;
+ if(!waiting&&!reversing&&!hand&&shiftCooldown===0){
+ if(gear<ratios.length-1&&rpmFor(gear)>7350){gear++;shiftLeft=.15;shiftCooldown=.40;}
+ else if(gear>0&&rpmFor(gear)<(gas>.5?3900:1900)&&rpmFor(gear-1)<7100){gear--;shiftLeft=.13;shiftCooldown=.40;}
+ }
+ const rpmTarget=waiting?900+gasInput*6800:clamp(rpmFor(gear)*(1+.10*drift*gas)+gas*1100*Math.max(0,1-v/10),900,8000);
+ engineRpm+=(rpmTarget-engineRpm)*(1-Math.exp(-dt*(shiftLeft>0?13:7)));
+ motorOmega=engineRpm*Math.PI/30;
+ const torque=engineRpm<4500?220+320*clamp((engineRpm-900)/3600,0,1):540-130*clamp((engineRpm-4500)/3500,0,1);
+ const drive=gas*Math.min(8.5,torque*spec.power/367749*ratios[gear]*finalDrive*.85/(mass*tireRadius))*(shiftLeft>0?.25:1);
+ const brakeAccel=stop*11+ (hand&&!waiting?3:0);
+ const accel=waiting?-Math.min(12,v*8):reversing?0:drive*(1-.12*drift)-Math.min(brakeAccel,v/Math.max(dt,.015))-.35*drift;
+ if(contacts.length>=2){
+ const longitudinal=reversing?f.clone().mulScalar(-mass*2.2*stop*(v<8?1:0)):travel.clone().mulScalar(mass*accel*grip);
+ rb.applyForce(longitudinal);
+ }
+ alignSteer=clamp(beta*1.25,-.7,.7)*drift;
+}else{
 for(let i=0;i<4;i++)if(!Number.isFinite(omega[i]))omega[i]=speed/tireRadius;
 const roadRpm=Math.abs(speed)/tireRadius*30/Math.PI;
 const groundKmh=Math.hypot(vel.x,vel.z)*3.6,drifting=Math.abs(slipAngle)>18;
@@ -347,7 +400,7 @@ let aligning=0;for(const c of contacts)if(c.k>=2){const slip=Math.hypot((omega[c
 // Arcade hybrid: redirect a portion of actual drive force toward travel, and control body yaw independently.
 const arcade=name==='RB34'&&!waiting&&!reversing&&Math.hypot(vel.x,vel.z)>.8&&contacts.length>=3;
 const driftMix=arcade?Math.max(0,Math.min(1,(Math.abs(slipAngle)-8)/22))*Math.max(0,Math.min(1,(Math.hypot(vel.x,vel.z)-.8)/3)):0;
-const groundNormal=V(0,0,0);for(const c of contacts)groundNormal.add(c.normal);if(groundNormal.lengthSq()>1e-6)groundNormal.normalize();else groundNormal.copy(up);
+
 const travel=vel.clone().sub(groundNormal.clone().mulScalar(vel.dot(groundNormal)));if(travel.lengthSq()>1e-6)travel.normalize();const poweredArcade=arcade&&throttle&&!brake&&!hand;const slopeRelief=poweredArcade?Math.min(1.65,Math.max(0,travel.y*9.81*.72)):0;if(slopeRelief>0)rb.applyForce(travel.clone().mulScalar(mass*slopeRelief));
 // Tire forces alone determine translation and yaw; no independent body line force.
 for(const c of contacts){
@@ -356,6 +409,7 @@ for(const c of contacts){
  rb.applyForce(c.f.clone().mulScalar(c.fx),c.arm.clone().sub(up.clone().mulScalar(.08)));
 }
 driftYawAccel=0;
+}
 // Recover excessive tilt without trapping the chassis against suspension forces.
 if(name==='RB34'&&!waiting&&up.y<.72){
  const flat=V(forward.x,0,forward.z);
