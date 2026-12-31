@@ -17,10 +17,10 @@ export function cinematic(app:pc.Application,camera:pc.Entity,_race:boolean){
  }catch(e){console.warn('New cinematic fallback',e);}
 }
 export function headlights(car:pc.Entity,is33:boolean,night=false,length=4.5){
- if(!realMode()&&!night)return;
+ if(!night)return;
  for(const x of [-.64,.64]){
  const e=new pc.Entity('Headlight beam');car.addChild(e);e.setLocalPosition(x,.12,length/2-.12);e.setLocalEulerAngles(-84,0,0);
- e.addComponent('light',{type:'spot',color:new pc.Color(1,.94,.85),intensity:night?7:1.5,range:night?85:40,innerConeAngle:16,outerConeAngle:32,castShadows:false});
+ e.addComponent('light',{type:'spot',color:new pc.Color(1,.94,.85),intensity:8,range:95,innerConeAngle:16,outerConeAngle:32,castShadows:false});
  }
 }
 
