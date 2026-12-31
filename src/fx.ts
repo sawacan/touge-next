@@ -1,27 +1,26 @@
 import * as pc from 'playcanvas';
-export function filmMode(){return localStorage.getItem('next-fx')==='film';}
-export function animeMode(){return ['anime','toon'].includes(localStorage.getItem('next-fx')??'');}
-export function realMode(){return localStorage.getItem('next-fx')!=='off';}
-const cinematicFrames=new WeakMap<pc.Entity,pc.CameraFrame>();
-export function replayQuality(camera:pc.Entity,active:boolean){const frame=cinematicFrames.get(camera);if(!frame)return;frame.rendering.renderTargetScale=1;frame.bloom.intensity=active?(animeMode()?.055:filmMode()?.028:.022):(animeMode()?.055:filmMode()?.028:((localStorage.getItem('next-fx')??'on')==='on'?.012:.035));frame.update();}
-export function cinematic(app:pc.Application,camera:pc.Entity,race:boolean){
- if(!realMode())return;
+export function filmMode(){return false;}
+export function animeMode(){return false;}
+export function realMode(){return true;}
+export function cinematicEnabled(){return localStorage.getItem('next-render-mode')==='cinematic';}
+export function replayQuality(_camera:pc.Entity,_active:boolean){}
+export function cinematic(app:pc.Application,camera:pc.Entity,_race:boolean){
+ if(!cinematicEnabled())return;
  try{
  const frame=new pc.CameraFrame(app,camera.camera!);
  frame.rendering.toneMapping=pc.TONEMAP_ACES;
  frame.rendering.renderTargetScale=1;
- frame.bloom.intensity=animeMode()?.055:((localStorage.getItem('next-fx')??'on')==='on'?.012:.035);
- frame.ssao.type=animeMode()?pc.SSAOTYPE_NONE:pc.SSAOTYPE_COMBINE;
- if(animeMode()){frame.rendering.samples=localStorage.getItem('next-fx')==='toon'?2:4;frame.grading.enabled=false;}
- if(filmMode()){frame.grading.enabled=false;frame.bloom.intensity=.028;}
- frame.update();cinematicFrames.set(camera,frame);
- }catch(e){console.warn('Cinematic fallback',e);}
+ frame.bloom.intensity=.035;
+ frame.ssao.type=pc.SSAOTYPE_NONE;
+ frame.grading.enabled=false;
+ frame.update();
+ }catch(e){console.warn('New cinematic fallback',e);}
 }
 export function headlights(car:pc.Entity,is33:boolean,night=false,length=4.5){
- if(!realMode()&&!night)return;
+ if(!night)return;
  for(const x of [-.64,.64]){
  const e=new pc.Entity('Headlight beam');car.addChild(e);e.setLocalPosition(x,.12,length/2-.12);e.setLocalEulerAngles(-84,0,0);
- e.addComponent('light',{type:'spot',color:new pc.Color(1,.94,.85),intensity:night?7:1.5,range:night?85:40,innerConeAngle:16,outerConeAngle:32,castShadows:false});
+ e.addComponent('light',{type:'spot',color:new pc.Color(1,.94,.85),intensity:8,range:95,innerConeAngle:16,outerConeAngle:32,castShadows:false});
  }
 }
 
@@ -36,7 +35,7 @@ export function characterMatte(model:pc.Entity){
 
 // HDR equirectangular environment: linear floating-point sky and sun.
 export function naturalEnvironment(app:pc.Application,race:boolean){
- if((localStorage.getItem('next-fx')??'on')!=='on')return;
+ if(!cinematicEnabled())return;
  try{
  const w=512,h=256;const texture=new pc.Texture(app.graphicsDevice,{width:w,height:h,format:pc.PIXELFORMAT_RGBA32F,mipmaps:false});
  const data=texture.lock() as Float32Array;
