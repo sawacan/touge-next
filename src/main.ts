@@ -11,7 +11,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){document.getElementById('race-loading')?.remove();errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.4.126';
+const VERSION='0.4.127';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||document.documentElement.classList.contains('race-page')||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(document.documentElement.classList.contains('race-page'))return;if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}if(document.documentElement.classList.contains('race-page'))return;const u=new URL(location.href);if(u.searchParams.get('v')===data.version)return;u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -243,18 +243,23 @@ async function start(){
   function closeMode(){if(!modeOpen)return;modeOpen=false;mode.style.display='none';modeHome(true);[yaw,pitch,dist]=savedCamera;moveModeCamera();}
   function screen(title:string,items:[string,()=>void][],back:()=>void){mode.replaceChildren();const trail=document.createElement('div');trail.className='mode-trail';trail.textContent=['PLAY',...branchPath].join('  /  ');mode.append(trail);const h=document.createElement('h2');h.textContent=title;mode.append(h);const tree=document.createElement('div');tree.className='mode-tree';mode.append(tree);for(const [label,action] of items){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{branchPath.push(label);action();};tree.append(b);}const b=document.createElement('button');b.textContent='戻る';b.onclick=()=>{branchPath.pop();back();};b.className='mode-back';mode.append(b);}
   const unavailable=()=>screen('準備中',[['現在は未実装です',()=>{}]],showModes);
+  function launchTA(id:string,night:boolean){document.documentElement.classList.add('race-page');location.search='?ta='+encodeURIComponent(selected)+'&course='+encodeURIComponent(id)+(night?'&night=1':'')+(new URLSearchParams(location.search).get('physics')==='legacy'?'&physics=legacy':'')+'&v='+VERSION+'&_='+Date.now();}
   function course(kind:string){
-    const selectTime=(id:string,name:string)=>screen(name+' / TIME',[['DAY',()=>parking(kind,id,name,false)],['NIGHT',()=>parking(kind,id,name,true)]],()=>course(kind));
-    screen('COURSE SELECT',[['白峰峠 / SHIRAMINE',()=>selectTime('shiramine','白峰峠')],['秋名 / AKINA',()=>selectTime('akina','秋名')]],showModes);
+    let night=false;
+    const render=()=>{screen('COURSE SELECT',[['白峰峠 / SHIRAMINE',()=>choose('shiramine','白峰峠')],['秋名 / AKINA',()=>choose('akina','秋名')]],showModes);
+      const toggle=document.createElement('button');toggle.textContent=night?'NIGHT / 夜':'DAY / 昼';toggle.onclick=()=>{night=!night;render();};mode.insertBefore(toggle,mode.querySelector('.mode-tree'));};
+    const choose=(id:string,name:string)=>{if(kind==='TA')screen(name+' / TIME ATTACK',[['START',()=>launchTA(id,night)]],render);else parking(kind,id,name,night);};
+    render();
   }
   function parking(kind:string,id:string,name:string,night:boolean){
-    const back=()=>course(kind);
-    screen(name+' / PARKING SELECT',[['スタート側駐車場',()=>rivals(kind,id,name,night,'スタート側駐車場')]],back);
+    screen(name+' / PARKING SELECT',[['スタート側駐車場',()=>rivals(kind,id,name,night,'スタート側駐車場')]],()=>course(kind));
   }
   function rivals(kind:string,id:string,name:string,night:boolean,lot:string){
     const back=()=>parking(kind,id,name,night);
-    if(kind==='TA'){screen(lot+' / TIME ATTACK',[['START',()=>{document.documentElement.classList.add('race-page');location.search='?ta='+encodeURIComponent(selected)+'&course='+encodeURIComponent(id)+(night?'&night=1':'')+(new URLSearchParams(location.search).get('physics')==='legacy'?'&physics=legacy':'')+'&v='+VERSION+'&_='+Date.now();}]],back);return;}
-    screen(name+' / '+lot,[[kind==='ONLINE'?'オンラインロビー（通信準備中）':'ライバル待機エリア（NPC準備中）',()=>{}]],back);
+    if(kind==='ONLINE'){screen(name+' / '+lot,[['オンラインロビー（通信準備中）',()=>{}]],back);return;}
+    const pool=Object.keys(cars).filter(k=>k!==selected);
+    const sample=pool.map(k=>({k,r:Math.random()})).sort((a,b)=>a.r-b.r).slice(0,3);
+    screen(name+' / '+lot,sample.map(({k},i)=>['RIVAL '+(i+1)+' / '+k,()=>screen('RIVAL '+(i+1)+' / '+k,[['対戦準備中（仮ライバル）',()=>{}]],()=>rivals(kind,id,name,night,lot))]),back);
   }
   function showModes(){branchPath=[];screen('SELECT MODE',[['ONLINE BATTLE',()=>course('ONLINE')],['RIVAL BATTLE',()=>course('CPU')],['TIME ATTACK',()=>course('TA')]],closeMode);}
   ta.onclick=()=>{if(modeOpen){closeMode();return;}closeGarage();savedCamera=[yaw,pitch,dist];modeOpen=true;modeHome(false);yaw=145;pitch=-7;dist=2.65;moveModeCamera();mode.style.display='flex';showModes();};
