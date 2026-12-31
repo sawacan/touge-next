@@ -11,7 +11,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){document.getElementById('race-loading')?.remove();errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.4.129';
+const VERSION='0.4.130';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||document.documentElement.classList.contains('race-page')||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(document.documentElement.classList.contains('race-page'))return;if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}if(document.documentElement.classList.contains('race-page'))return;const u=new URL(location.href);if(u.searchParams.get('v')===data.version)return;u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -250,7 +250,7 @@ async function start(){
     render();
   }
   let rivalScene:pc.Entity|null=null;let parkingPools:string[][]=[];let rivalTick:((dt:number)=>void)|null=null;let rivalSerial=0;
-  function clearRivalScene(){rivalSerial++;if(rivalTick){app.off('update',rivalTick);rivalTick=null;}rivalScene?.destroy();rivalScene=null;root.classList.remove('showroom-open');}
+  function clearRivalScene(){rivalSerial++;if(rivalTick){app.off('update',rivalTick);rivalTick=null;}rivalScene?.destroy();rivalScene=null;root.classList.remove('showroom-open');mode.classList.remove('rival-ui');}
   function parking(kind:string,id:string,name:string,night:boolean){
     clearRivalScene();
     parkingPools=[2,3,2].map(count=>Object.keys(cars).filter(k=>k!==selected).map(k=>({k,r:Math.random()})).sort((a,b)=>a.r-b.r).slice(0,count).map(x=>x.k));screen(name+' / PARKING SELECT',[1,2,3].map(n=>['PARKING '+String(n).padStart(2,'0')+' / '+(kind==='ONLINE'?'通信準備中':parkingPools[n-1].length+' 人'),()=>{void rivals(kind,id,name,night,'PARKING '+n);}] as [string,()=>void]),()=>course(kind));
@@ -265,7 +265,7 @@ async function start(){
     const scene=new pc.Entity('Rival parking');app.root.addChild(scene);rivalScene=scene;scene.setPosition(300,0,0);
     const floor=new pc.Entity('Parking asphalt');floor.addComponent('render',{type:'box'});const material=new pc.StandardMaterial();material.diffuse=new pc.Color(.13,.14,.15);material.gloss=.12;material.update();floor.render!.meshInstances[0].material=material;scene.addChild(floor);floor.setLocalScale(30,.12,18);floor.setLocalPosition(6,-.06,0);
     const prop=(name:string,x:number,y:number,z:number,w:number,h:number,d:number,color:number[])=>{const e=new pc.Entity(name);e.addComponent('render',{type:'box'});const m=new pc.StandardMaterial();m.diffuse=new pc.Color(color[0],color[1],color[2]);m.update();e.render!.meshInstances[0].material=m;scene.addChild(e);e.setLocalPosition(x,y,z);e.setLocalScale(w,h,d);return e;};prop('Restroom',-5,1.4,5,4,2.8,3,[.53,.51,.46]);prop('Restroom roof',-5,2.9,5,4.4,.25,3.4,[.22,.24,.25]);prop('Restroom door',-5,1,3.48,.85,2,.08,[.18,.22,.23]);for(let i=0;i<2;i++){prop('Vending machine',-1+i*1.1,1,4,1,2,.75,[.75,.78,.8]);prop('Vending display',-1+i*1.1,1.4,3.61,.8,.65,.03,[.35,.55,.7]);}prop('View deck',7,.05,7,12,.2,3,[.36,.36,.34]);for(let i=0;i<12;i++){prop('Guardrail post',-8+i*2.5,.55,8.4,.12,1.1,.12,[.65,.67,.68]);}prop('Guardrail',5.75,.85,8.4,28,.22,.12,[.65,.67,.68]);for(let i=0;i<4;i++)prop('Parking line',-2+i*6,.012,0,.08,.025,5,[.8,.8,.76]);for(let i=0;i<7;i++)prop('Mountain bank',-9+i*5,-2,12,6,5,5,[.13,.23,.15]);const light=new pc.Entity('Parking light');scene.addChild(light);light.setEulerAngles(45,35,0);light.addComponent('light',{type:'directional',color:night?new pc.Color(.72,.8,1):new pc.Color(1,1,1),intensity:night?.6:1.2});
-    root.classList.add('showroom-open');cameraMotion=0;let target=0,current=0;
+    root.classList.add('showroom-open');mode.classList.add('rival-ui');cameraMotion=0;let target=0,current=0;
     rivalTick=(dt:number)=>{current+=(target-current)*Math.min(1,dt*5);camera.setPosition(300+current-3,2.1,-6.5);camera.lookAt(300+current,.9,0);};app.on('update',rivalTick);
     const show=()=>screen(name+' / '+lot,sample.map(({k},i)=>[characters[keys[i]].name+' / '+k,()=>{target=i*6;screen(characters[keys[i]].name+' / '+k,[['対戦準備中',()=>{}]],show);}] as [string,()=>void]),back);
     show();
