@@ -11,7 +11,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){document.getElementById('race-loading')?.remove();errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.4.127';
+const VERSION='0.4.128';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||document.documentElement.classList.contains('race-page')||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(document.documentElement.classList.contains('race-page'))return;if(typeof data.version==='string'&&newer(data.version,VERSION)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}if(document.documentElement.classList.contains('race-page'))return;const u=new URL(location.href);if(u.searchParams.get('v')===data.version)return;u.searchParams.set('v',data.version);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -240,7 +240,7 @@ async function start(){
   const ta=document.createElement('button');ta.textContent='モード選択';document.querySelector('nav')!.append(ta);
   const mode=document.createElement('div');mode.className='mode-panel';mode.style.display='none';root.append(mode);
   let modeOpen=false;let savedCamera=[145,5,5.8];let cameraMotion=0;let branchPath:string[]=[];const modeDisplays=new Map<HTMLElement,string>();function modeHome(show:boolean){for(const el of [document.querySelector('nav') as HTMLElement,garage,status as HTMLElement,profileButton,utility,diagnostics,homeAlerts]){if(!el)continue;if(show){el.style.display=modeDisplays.get(el)??'';}else{modeDisplays.set(el,el.style.display);el.style.display='none';}}}
-  function closeMode(){if(!modeOpen)return;modeOpen=false;mode.style.display='none';modeHome(true);[yaw,pitch,dist]=savedCamera;moveModeCamera();}
+  function closeMode(){if(!modeOpen)return;clearRivalScene();modeOpen=false;mode.style.display='none';modeHome(true);[yaw,pitch,dist]=savedCamera;moveModeCamera();}
   function screen(title:string,items:[string,()=>void][],back:()=>void){mode.replaceChildren();const trail=document.createElement('div');trail.className='mode-trail';trail.textContent=['PLAY',...branchPath].join('  /  ');mode.append(trail);const h=document.createElement('h2');h.textContent=title;mode.append(h);const tree=document.createElement('div');tree.className='mode-tree';mode.append(tree);for(const [label,action] of items){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{branchPath.push(label);action();};tree.append(b);}const b=document.createElement('button');b.textContent='戻る';b.onclick=()=>{branchPath.pop();back();};b.className='mode-back';mode.append(b);}
   const unavailable=()=>screen('準備中',[['現在は未実装です',()=>{}]],showModes);
   function launchTA(id:string,night:boolean){document.documentElement.classList.add('race-page');location.search='?ta='+encodeURIComponent(selected)+'&course='+encodeURIComponent(id)+(night?'&night=1':'')+(new URLSearchParams(location.search).get('physics')==='legacy'?'&physics=legacy':'')+'&v='+VERSION+'&_='+Date.now();}
@@ -251,15 +251,27 @@ async function start(){
     const choose=(id:string,name:string)=>{if(kind==='TA')screen(name+' / TIME ATTACK',[['START',()=>launchTA(id,night)]],render);else parking(kind,id,name,night);};
     render();
   }
+  let rivalScene:pc.Entity|null=null;let rivalTick:((dt:number)=>void)|null=null;let rivalSerial=0;
+  function clearRivalScene(){rivalSerial++;if(rivalTick){app.off('update',rivalTick);rivalTick=null;}rivalScene?.destroy();rivalScene=null;root.classList.remove('showroom-open');}
   function parking(kind:string,id:string,name:string,night:boolean){
-    screen(name+' / PARKING SELECT',[['スタート側駐車場',()=>rivals(kind,id,name,night,'スタート側駐車場')]],()=>course(kind));
+    clearRivalScene();
+    screen(name+' / PARKING SELECT',[1,2,3].map(n=>['PARKING '+String(n).padStart(2,'0'),()=>{void rivals(kind,id,name,night,'PARKING '+n);}] as [string,()=>void]),()=>course(kind));
   }
-  function rivals(kind:string,id:string,name:string,night:boolean,lot:string){
-    const back=()=>parking(kind,id,name,night);
+  async function rivals(kind:string,id:string,name:string,night:boolean,lot:string){
+    clearRivalScene();const serial=rivalSerial;
+    const back=()=>{clearRivalScene();parking(kind,id,name,night);};
     if(kind==='ONLINE'){screen(name+' / '+lot,[['オンラインロビー（通信準備中）',()=>{}]],back);return;}
     const pool=Object.keys(cars).filter(k=>k!==selected);
     const sample=pool.map(k=>({k,r:Math.random()})).sort((a,b)=>a.r-b.r).slice(0,3);
-    screen(name+' / '+lot,sample.map(({k},i)=>['RIVAL '+(i+1)+' / '+k,()=>screen('RIVAL '+(i+1)+' / '+k,[['対戦準備中（仮ライバル）',()=>{}]],()=>rivals(kind,id,name,night,lot))]),back);
+    const keys=['iroha','reina','mana'] as const;
+    const scene=new pc.Entity('Rival parking');app.root.addChild(scene);rivalScene=scene;scene.setPosition(300,0,0);
+    const floor=new pc.Entity('Parking asphalt');floor.addComponent('render',{type:'box'});const material=new pc.StandardMaterial();material.diffuse=new pc.Color(.13,.14,.15);material.gloss=.12;material.update();floor.render!.meshInstances[0].material=material;scene.addChild(floor);floor.setLocalScale(30,.12,18);floor.setLocalPosition(6,-.06,0);
+    const light=new pc.Entity('Parking light');scene.addChild(light);light.setEulerAngles(45,35,0);light.addComponent('light',{type:'directional',color:night?new pc.Color(.72,.8,1):new pc.Color(1,1,1),intensity:night?.6:1.2});
+    root.classList.add('showroom-open');cameraMotion=0;let target=0,current=0;
+    rivalTick=(dt:number)=>{current+=(target-current)*Math.min(1,dt*5);camera.setPosition(300+current-3,2.1,-6.5);camera.lookAt(300+current,.9,0);};app.on('update',rivalTick);
+    const show=()=>screen(name+' / '+lot,sample.map(({k},i)=>[characters[keys[i]].name+' / '+k,()=>{target=i*6;screen(characters[keys[i]].name+' / '+k,[['対戦準備中',()=>{}]],show);}] as [string,()=>void]),back);
+    show();
+    for(let i=0;i<sample.length;i++){try{const k=sample[i].k;const [asset,driver]=await Promise.all([load(cars[k].url),load(characters[keys[i]].url)]);if(serial!==rivalSerial)return;const holder=new pc.Entity(k);scene.addChild(holder);holder.setLocalPosition(i*6,0,0);fitCar((asset.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity(),holder,k);const personHolder=new pc.Entity('Rival driver');holder.addChild(personHolder);personHolder.setLocalPosition(1.6,0,-.3);const mesh=(driver.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity();fit(mesh,personHolder,1.65,true);characterMatte(mesh);}catch(e){console.warn('Rival asset',e);}}
   }
   function showModes(){branchPath=[];screen('SELECT MODE',[['ONLINE BATTLE',()=>course('ONLINE')],['RIVAL BATTLE',()=>course('CPU')],['TIME ATTACK',()=>course('TA')]],closeMode);}
   ta.onclick=()=>{if(modeOpen){closeMode();return;}closeGarage();savedCamera=[yaw,pitch,dist];modeOpen=true;modeHome(false);yaw=145;pitch=-7;dist=2.65;moveModeCamera();mode.style.display='flex';showModes();};
