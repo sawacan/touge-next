@@ -60,8 +60,9 @@ function rivalMetallicPaint(model:pc.Entity,frontSign:number,gunmetal:boolean){
       // AO and reflection controls. Use a clean PBR paint, with only its normal
       // detail and culling carried over. Don't inherit the old roughness/maps.
       mat=new pc.StandardMaterial();mat.name='Iroha White Silver Metallic PBR';mat.cull=src.cull;
-      mat.diffuse=new pc.Color(.83,.86,.91);mat.diffuseVertexColor=false;
-      mat.useLighting=true;mat.useSkybox=true;mat.useMetalness=true;mat.metalness=.86;mat.useMetalnessSpecularColor=false;
+      // White base with silver flakes: keep direct diffuse response in a dark environment.
+      mat.diffuse=new pc.Color(.97,.985,1);mat.diffuseVertexColor=false;
+      mat.useLighting=true;mat.useSkybox=true;mat.useMetalness=true;mat.metalness=.46;mat.useMetalnessSpecularColor=false;
       mat.gloss=.93;mat.specular=new pc.Color(1,1,1);mat.specularityFactor=1;mat.reflectivity=1;
       mat.clearCoat=1;mat.clearCoatGloss=.96;
       if(src.normalMap){mat.normalMap=src.normalMap;mat.normalMapUv=src.normalMapUv;mat.normalMapTiling.copy(src.normalMapTiling);mat.normalMapOffset.copy(src.normalMapOffset);mat.bumpiness=.46;}
