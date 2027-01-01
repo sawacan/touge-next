@@ -10,18 +10,18 @@ function configureFrame(frame:pc.CameraFrame,night:boolean,parking:boolean,quali
  frame.rendering.toneMapping=pc.TONEMAP_ACES;
  frame.rendering.renderTargetScale=quality?.88:.82;
  frame.rendering.samples=1;
- frame.bloom.intensity=night?(parking?.18:.13):.065;
+ frame.bloom.intensity=night?(parking?.12:.075):.055;
  frame.ssao.type=quality?pc.SSAOTYPE_LIGHTING:pc.SSAOTYPE_NONE;
- frame.ssao.intensity=parking?.64:.48;
+ frame.ssao.intensity=parking?.40:.36;
  frame.ssao.radius=parking?18:13;
- frame.ssao.power=2.4;
+ frame.ssao.power=1.7;
  frame.ssao.samples=8;
  frame.ssao.scale=.5;
  frame.ssao.blurEnabled=true;
  frame.grading.enabled=true;
- frame.grading.brightness=night?.97:1.02;
- frame.grading.contrast=night?1.12:1.06;
- frame.grading.saturation=night?.76:.88;
+ frame.grading.brightness=night?1.13:1.02;
+ frame.grading.contrast=night?.96:1.04;
+ frame.grading.saturation=night?.83:.88;
  frame.grading.tint=new pc.Color(night?.98:1,1,night?1:.98);
  frame.dof.enabled=false;
  frame.update();
@@ -30,7 +30,7 @@ export function cinematic(app:pc.Application,camera:pc.Entity,_race:boolean){
  if(!cinematicEnabled())return;
  try{
  let frame=frames.get(camera);if(!frame){frame=new pc.CameraFrame(app,camera.camera!);frames.set(camera,frame);}
- configureFrame(frame,new URLSearchParams(location.search).get('night')==='1',false,true);
+ configureFrame(frame,!_race||new URLSearchParams(location.search).get('night')==='1',false,true);
  }catch(e){console.warn('Cinematic profile fallback',e);}
 }
 // A low-energy HDR environment supplies actual night reflections without the old daylight sky.
@@ -43,7 +43,7 @@ function parkingNightAtlas(app:pc.Application){
   const lat=(.5-(y+.5)/h)*Math.PI,lon=((x+.5)/w-.5)*Math.PI*2,sy=Math.sin(lat),sx=Math.cos(lat)*Math.cos(lon),sz=Math.cos(lat)*Math.sin(lon);
   const warm=Math.pow(Math.max(0,sx*.5+sy*.65+sz*.57),100)*1.4+Math.pow(Math.max(0,-sx*.69+sy*.61-sz*.38),140)*.8;
   const blue=Math.pow(Math.max(0,-sx*.35+sy*.80+sz*.48),45)*.055;
-  const sky=Math.max(0,sy)*.007,ground=sy<0?.0025:.0045,i=(y*w+x)*4;
+  const sky=Math.max(0,sy)*.032,ground=sy<0?.017:.024,i=(y*w+x)*4;
   p[i]=ground+sky*.60+warm; p[i+1]=ground+sky*.85+warm*.69; p[i+2]=ground+sky*1.4+blue+warm*.38;p[i+3]=1;
  }
  tex.unlock();const source=pc.EnvLighting.generateLightingSource(tex);const atlas=pc.EnvLighting.generateAtlas(source);source.destroy();tex.destroy();nightAtlases.set(app,atlas);return atlas;
@@ -54,7 +54,7 @@ export function parkingEffects(app:pc.Application,camera:pc.Entity,night:boolean
  try{if(!frame){frame=new pc.CameraFrame(app,camera.camera!);frames.set(camera,frame);}configureFrame(frame,night,true,quality);}
  catch(e){console.warn('Parking postprocessing fallback',e);if(!prior&&frame){try{frame.destroy();}catch{}frames.delete(camera);frame=undefined;}}
  return {focus:(close:boolean,distance:number)=>{if(!frame||!quality||focused===close)return;focused=close;try{frame.dof.enabled=close;frame.dof.focusDistance=distance;frame.dof.focusRange=5;frame.dof.blurRadius=3.5;frame.dof.blurRings=3;frame.dof.blurRingPoints=4;frame.dof.highQuality=false;frame.dof.nearBlur=false;frame.update();}catch(e){console.warn('Lens fallback',e);}},
- restore:()=>{if(!frame)return;try{if(prior){configureFrame(prior,false,false,true);}else{frame.destroy();frames.delete(camera);}}catch(e){console.warn('Parking profile release',e);}}};
+ restore:()=>{if(!frame)return;try{if(prior){configureFrame(prior,true,false,true);}else{frame.destroy();frames.delete(camera);}}catch(e){console.warn('Parking profile release',e);}}};
 }
 export function headlights(car:pc.Entity,is33:boolean,night=false,length=4.5){
  if(!night)return;
@@ -76,6 +76,7 @@ export function characterMatte(model:pc.Entity){
 // HDR equirectangular environment: linear floating-point sky and sun.
 export function naturalEnvironment(app:pc.Application,race:boolean){
  if(!cinematicEnabled())return;
+ if(!race){try{app.scene.envAtlas=parkingNightAtlas(app);}catch(e){console.warn('Garage reflection fallback',e);}return;}
  try{
  const w=512,h=256;const texture=new pc.Texture(app.graphicsDevice,{width:w,height:h,format:pc.PIXELFORMAT_RGBA32F,mipmaps:false});
  const data=texture.lock() as Float32Array;
