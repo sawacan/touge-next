@@ -11,7 +11,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){document.getElementById('race-loading')?.remove();errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.4.174';
+const VERSION='0.4.175';
 // An explicit render query can open the requested inspection mode without changing the default on ordinary visits.
 try{const u=new URL(location.href),mode=u.searchParams.get('render');if(mode==='normal'||mode==='cinematic'){localStorage.setItem('next-render-mode',mode);u.searchParams.delete('render');history.replaceState(null,'',u.href);}}catch{}
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
@@ -278,7 +278,7 @@ async function start(){
       const times=document.createElement('div');times.setAttribute('role','group');times.setAttribute('aria-label','走行時間帯');times.style.cssText='position:absolute;right:4%;top:32%;display:none;gap:10px;align-items:center;z-index:3;padding:12px;background:#0d1728d9;border:1px solid #526478;border-left:3px solid #f86c3b';
       const sunIcon='<svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9l2.1 2.1m10 10 2.1 2.1m0-14.2-2.1 2.1m-10 10-2.1 2.1"/></svg>';
       const moonIcon='<svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.3 15.2A8.8 8.8 0 0 1 8.8 3.7 8.9 8.9 0 1 0 20.3 15.2Z"/><path d="M17 3v4m-2-2h4m2 4v2m-1-1h2"/></svg>';
-      const timeButtons=[false,true].map(value=>{const btn=document.createElement('button');btn.type='button';btn.title=value?'ナイト':'昼';btn.setAttribute('aria-label',btn.title);btn.innerHTML=(value?moonIcon:sunIcon)+'<span style="font-size:clamp(11px,1.7vw,15px);letter-spacing:.04em">'+btn.title+'</span>';btn.style.cssText='width:clamp(82px,13vw,145px);height:clamp(62px,14vh,100px);padding:8px;display:flex;flex-direction:column;gap:7px;align-items:center;justify-content:center;border:1px solid #516477;border-radius:5px;box-shadow:inset 0 0 12px #192c3b;touch-action:manipulation';btn.onclick=()=>{if(night===value)return;night=value;paintTimes();preview.src=previewUrl();};times.append(btn);return btn;});
+      const timeButtons=[false,true].map(value=>{const btn=document.createElement('button');btn.type='button';btn.title=value?'夜':'昼';btn.setAttribute('aria-label',btn.title);btn.innerHTML=(value?moonIcon:sunIcon)+'<span style="font-size:clamp(11px,1.7vw,15px);letter-spacing:.04em">'+btn.title+'</span>';btn.style.cssText='width:clamp(82px,13vw,145px);height:clamp(62px,14vh,100px);padding:8px;display:flex;flex-direction:column;gap:7px;align-items:center;justify-content:center;border:1px solid #516477;border-radius:5px;box-shadow:inset 0 0 12px #192c3b;touch-action:manipulation';btn.onclick=()=>{if(night===value)return;night=value;paintTimes();preview.src=previewUrl();};times.append(btn);return btn;});
       function paintTimes(){timeButtons.forEach((btn,i)=>{const active=night===(i===1);btn.setAttribute('aria-pressed',String(active));btn.style.background=active?'linear-gradient(150deg,#97512d,#49291e)':'linear-gradient(150deg,#203040,#101a26)';btn.style.color=active?'#ffdfb7':'#b4c7da';btn.style.borderColor=active?'#f58b59':'#516477';});}paintTimes();mode.append(top,times);
       const info=document.createElement('div');info.style.cssText='position:absolute;left:4%;top:16%;bottom:18%;width:36%;max-width:320px;display:flex;flex-direction:column;align-items:flex-start;color:#fff;border-left:3px solid #d0e5ff;padding-left:12px;box-sizing:border-box';info.innerHTML='<small style="color:#b9cade;letter-spacing:.18em;font-size:clamp(10px,2vw,14px)">'+en+'</small><h1 style="font:900 clamp(23px,5.4vw,52px)/1.1 system-ui;margin:3px 0 5px;text-shadow:0 3px 10px #000">'+name+'</h1><svg viewBox="0 0 170 170" style="width:auto;max-width:100%;height:100%;min-height:0;flex:1;overflow:visible"><polyline points="10.0,126.7 12.2,123.7 13.9,120.3 15.0,116.6 18.4,114.9 21.6,111.6 24.2,107.1 25.7,101.8 27.4,97.0 30.4,93.0 34.3,89.1 37.9,85.0 41.0,80.3 42.5,75.8 43.5,71.3 44.2,67.0 43.3,63.7 39.7,60.9 34.9,58.4 30.6,56.0 26.6,55.3 25.1,53.4 26.6,50.8 29.6,48.2 33.4,47.0 37.5,46.3 41.2,46.3 45.0,47.2 47.4,46.3 50.6,47.6 54.3,47.2 58.4,47.2 62.4,46.8 65.5,45.5 67.4,43.1 66.9,39.7 65.9,36.7 65.9,33.6 64.6,31.5 60.9,30.8 56.9,30.4 53.2,28.3 49.8,25.3 47.2,22.3 46.1,20.5 47.2,19.2 49.1,19.5 52.5,21.4 56.0,22.0 58.6,21.2 62.2,19.2 65.9,18.0 69.7,18.2 73.0,19.4 75.3,19.9 77.1,17.5 78.6,13.7 79.6,10.7 81.4,10.0 82.9,12.1 83.3,15.6 83.3,19.7 83.7,24.4 85.2,26.8 87.8,30.0 90.4,33.6 92.1,37.1 93.8,39.4 94.0,42.0 92.9,45.2 92.3,48.3 92.9,51.3 94.0,54.3 93.2,57.9 92.5,60.7 94.2,63.7 96.4,67.0 97.7,70.6 100.3,72.8 101.5,75.1 100.3,78.1 98.5,81.3 97.2,84.4 96.4,87.4 97.5,89.5 100.9,91.5 103.0,94.2 105.2,96.8 107.8,96.6 111.0,94.9 114.4,95.7 117.5,94.5 119.8,91.9 121.8,88.2 123.5,87.2 124.8,88.7 124.7,91.4 123.5,94.9 121.8,98.8 120.2,102.2 120.3,104.5 119.8,107.4 120.3,109.5 122.4,110.4 125.6,110.8 129.0,112.7 132.3,115.5 135.7,117.4 138.9,116.0 141.3,116.4 142.6,118.5 143.0,122.2 143.0,125.8 144.5,128.2 147.1,130.1 149.2,129.9 152.1,128.0 155.0,126.5 157.0,127.5 159.3,129.9 159.6,133.6 160.0,136.1" fill="none" stroke="#17283a" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><polyline points="10.0,126.7 12.2,123.7 13.9,120.3 15.0,116.6 18.4,114.9 21.6,111.6 24.2,107.1 25.7,101.8 27.4,97.0 30.4,93.0 34.3,89.1 37.9,85.0 41.0,80.3 42.5,75.8 43.5,71.3 44.2,67.0 43.3,63.7 39.7,60.9 34.9,58.4 30.6,56.0 26.6,55.3 25.1,53.4 26.6,50.8 29.6,48.2 33.4,47.0 37.5,46.3 41.2,46.3 45.0,47.2 47.4,46.3 50.6,47.6 54.3,47.2 58.4,47.2 62.4,46.8 65.5,45.5 67.4,43.1 66.9,39.7 65.9,36.7 65.9,33.6 64.6,31.5 60.9,30.8 56.9,30.4 53.2,28.3 49.8,25.3 47.2,22.3 46.1,20.5 47.2,19.2 49.1,19.5 52.5,21.4 56.0,22.0 58.6,21.2 62.2,19.2 65.9,18.0 69.7,18.2 73.0,19.4 75.3,19.9 77.1,17.5 78.6,13.7 79.6,10.7 81.4,10.0 82.9,12.1 83.3,15.6 83.3,19.7 83.7,24.4 85.2,26.8 87.8,30.0 90.4,33.6 92.1,37.1 93.8,39.4 94.0,42.0 92.9,45.2 92.3,48.3 92.9,51.3 94.0,54.3 93.2,57.9 92.5,60.7 94.2,63.7 96.4,67.0 97.7,70.6 100.3,72.8 101.5,75.1 100.3,78.1 98.5,81.3 97.2,84.4 96.4,87.4 97.5,89.5 100.9,91.5 103.0,94.2 105.2,96.8 107.8,96.6 111.0,94.9 114.4,95.7 117.5,94.5 119.8,91.9 121.8,88.2 123.5,87.2 124.8,88.7 124.7,91.4 123.5,94.9 121.8,98.8 120.2,102.2 120.3,104.5 119.8,107.4 120.3,109.5 122.4,110.4 125.6,110.8 129.0,112.7 132.3,115.5 135.7,117.4 138.9,116.0 141.3,116.4 142.6,118.5 143.0,122.2 143.0,125.8 144.5,128.2 147.1,130.1 149.2,129.9 152.1,128.0 155.0,126.5 157.0,127.5 159.3,129.9 159.6,133.6 160.0,136.1" fill="none" stroke="#d0e4f4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><circle cx="10" cy="126.7" r="4" fill="#7cd9be"/><circle cx="160" cy="136.1" r="4" fill="#ee9964"/></svg><small style="color:#b9cade;font-size:clamp(9px,1.7vw,13px)">山岳コース</small>';mode.append(info);
       const actions=document.createElement('div');actions.style.cssText='position:absolute;left:4%;right:4%;bottom:4%;display:flex;gap:8px;align-items:center';const button=(label:string,fn:()=>void)=>{const b=document.createElement('button');b.textContent=label;b.onclick=fn;b.style.cssText='min-height:34px;padding:6px 15px;font-weight:750';return b;};const backButton=button('戻る',()=>{if(timePhase){timePhase=false;render();}else showModes();});actions.append(backButton);if(entries.length>1&&!timePhase){actions.append(button('◀',()=>{index=(index+entries.length-1)%entries.length;render();}),button('▶',()=>{index=(index+1)%entries.length;render();}));}const select=button('決定　/　SELECT',()=>{if(!timePhase){timePhase=true;top.innerHTML='<span>TOUGE NEXT　/　TIME SELECT</span>';times.style.display='flex';if(night)preview.src=previewUrl();return;}if(kind==='TA')launchTA(id,night);else parking(kind,id,name,night);});select.style.marginLeft='auto';select.style.background='#dce9f3';select.style.color='#10263a';actions.append(select);mode.append(actions);if(timePhase){top.innerHTML='<span>TOUGE NEXT　/　TIME SELECT</span>';times.style.display='flex';}
@@ -293,7 +293,7 @@ async function start(){
   // Pick one rigged pose per rival on arrival; keep it stable while browsing the lot.
   function poseRivalDriver(personHolder:pc.Entity,mesh:pc.Entity,holder:pc.Entity,carModel:pc.Entity,roll:number,crossed?:pc.Asset,driverKey?:keyof typeof characters){
     const reina=driverKey==='reina',hinata=driverKey==='hinata';let pose=Math.min(4,Math.floor((roll??0)*5));const carBB=bounds(carModel),origin=holder.getPosition(),edge=carBB?carBB.center.x+carBB.halfExtents.x-origin.x:.92;
-    personHolder.setLocalPosition(edge+(pose===2?.30:pose===4?.34:.36),0,pose===2?.22:-.30);
+    personHolder.setLocalPosition(edge+(pose===2?.20:pose===4?.34:.36),0,pose===2?.43:-.30);
     personHolder.setLocalEulerAngles(0,pose===2?174:160,0);
     // Evaluate the actual visible car's collision envelope at the ankles, knees,
     // thighs and feet, with margin for shoes/clothes. Never use the hip alone.
@@ -318,22 +318,22 @@ async function start(){
       }
     }
     const lower=['left','right'].map(side=>({hip:find(side+'upleg')??find(side+'thigh'),knee:find(side+'leg')??find(side+'lowerleg')??find(side+'calf'),foot:find(side+'foot'),toe:find(side+'toebase')??find(side+'toe')}));
-    const sideAt=(p:pc.Vec3,r:number)=>{let limit=-Infinity;if(samples){
+    const sideAt=(p:pc.Vec3,r:number,precise=false)=>{let limit=-Infinity;if(samples){
       const y=p.y-origin.y,z=p.z-origin.z;
       const y0=Math.max(0,Math.floor((y-r-yMin)/step)),y1=Math.min(ny-1,Math.floor((y+r-yMin)/step)),z0=Math.max(0,Math.floor((z-r-zMin)/step)),z1=Math.min(nz-1,Math.floor((z+r-zMin)/step));
-      for(let iy=y0;iy<=y1;iy++)for(let iz=z0;iz<=z1;iz++){const x=profile[iy*nz+iz];if(!Number.isFinite(x))continue;const dy=Math.max(0,Math.abs(y-(yMin+(iy+.5)*step))-step*.5),dz=Math.max(0,Math.abs(z-(zMin+(iz+.5)*step))-step*.5);if(dy*dy+dz*dz<=r*r)limit=Math.max(limit,x);}
+      for(let iy=y0;iy<=y1;iy++)for(let iz=z0;iz<=z1;iz++){const x=profile[iy*nz+iz];if(!Number.isFinite(x))continue;const dy=Math.max(0,Math.abs(y-(yMin+(iy+.5)*step))-step*.5),dz=Math.max(0,Math.abs(z-(zMin+(iz+.5)*step))-step*.5);if(dy*dy+dz*dz<=r*r)limit=Math.max(limit,x+(precise?Math.sqrt(Math.max(0,r*r-dy*dy-dz*dz)):0));}
       return limit;
-    }for(const bb of panels){const c=bb.center,h=bb.halfExtents;if(Math.abs(p.y-c.y)>h.y+r||Math.abs(p.z-c.z)>h.z+r)continue;limit=Math.max(limit,c.x+h.x);}return limit;};
+    }for(const bb of panels){const c=bb.center,h=bb.halfExtents;if(Math.abs(p.y-c.y)>h.y+r||Math.abs(p.z-c.z)>h.z+r)continue;limit=Math.max(limit,c.x+h.x+(precise?r:0));}return limit;};
     const placeSafely=(contact:boolean)=>{let move=-Infinity,count=0;
-      const test=(p:pc.Vec3,r:number)=>{const side=sideAt(p,r);if(Number.isFinite(side)){move=Math.max(move,side+r+.018-p.x);count++;}};
+      const test=(p:pc.Vec3,r:number)=>{const side=sideAt(p,r,contact);if(Number.isFinite(side)){move=Math.max(move,side+(contact?.012:r+.018)-p.x);count++;}};
       const segment=(x:pc.GraphNode|undefined,y:pc.GraphNode|undefined,r:number)=>{if(!x||!y)return;for(let j=0;j<=4;j++)test(x.getPosition().clone().lerp(x.getPosition(),y.getPosition(),j/4),r);};
-      for(const leg of lower){if(leg.hip)test(leg.hip.getPosition(),.135);if(leg.knee)test(leg.knee.getPosition(),.125);if(leg.foot)test(leg.foot.getPosition(),.145);if(leg.toe)test(leg.toe.getPosition(),.12);segment(leg.hip,leg.knee,.13);segment(leg.knee,leg.foot,.12);segment(leg.foot,leg.toe,.12);}
-      const hips=find('hips');if(hips)test(hips.getPosition(),.15);
+      for(const leg of lower){if(leg.hip)test(leg.hip.getPosition(),contact?.115:.135);if(leg.knee)test(leg.knee.getPosition(),contact?.105:.125);if(leg.foot)test(leg.foot.getPosition(),contact?.125:.145);if(leg.toe)test(leg.toe.getPosition(),contact?.105:.12);segment(leg.hip,leg.knee,contact?.11:.13);segment(leg.knee,leg.foot,contact?.10:.12);segment(leg.foot,leg.toe,contact?.11:.12);}
+      const hips=find('hips');if(hips)test(hips.getPosition(),contact?.145:.15);if(contact){const spine=find('spine'),upper=find('spine1');if(spine)test(spine.getPosition(),.14);if(upper)test(upper.getPosition(),.15);}
       for(const side of ['left','right']){const hand=find(side+'hand'),forearm=find(side+'forearm')??find(side+'lowerarm');if(hand)test(hand.getPosition(),.10);segment(forearm,hand,.09);}
       if(!count){const bb=bounds(mesh);if(bb&&carBB)move=carBB.center.x+carBB.halfExtents.x+.05-(bb.center.x-bb.halfExtents.x);}
       if(!Number.isFinite(move))return;
       // Only the static lean may move closer, never farther inward than the full limb envelope.
-      const dx=contact?Math.max(-.34,move):Math.max(0,move);
+      const dx=contact?Math.max(-.44,move):Math.max(0,move);
       if(Math.abs(dx)>.002){const p=personHolder.getLocalPosition().clone();personHolder.setLocalPosition(p.x+dx,p.y,p.z);}
     };
     // Crossed arms must use a genuine rig-authored standing clip. The previous
@@ -367,7 +367,13 @@ async function start(){
     }
     // Lean towards the car from a planted stance, rather than sliding the
     // entire body through the door. The final limb envelope determines contact.
-    if(pose===2){turn('spine',new pc.Vec3(0,0,1),13);turn('spine1',new pc.Vec3(0,0,1),4);turn('head',new pc.Vec3(0,0,1),-5);}
+    if(pose===2){
+      const hip=find('hips'),planted=lower.filter(l=>l.hip&&l.knee&&l.foot).map((l,i)=>({a:l.hip,b:l.knee,c:l.foot,target:l.foot!.getPosition().clone(),rotation:l.foot!.getRotation().clone(),side:i===0?'left':'right'}));
+      // Shift the pelvis toward the door while the feet stay planted farther out.
+      // The subsequent clearance test fits the complete posed body to the car.
+      if(hip&&planted.length===2){hip.setPosition(hip.getPosition().clone().add(new pc.Vec3(-.13,-.026,0)));for(const leg of planted){solve(leg,leg.target,forward.clone().add(new pc.Vec3(.10,0,0)));leg.c!.setRotation(leg.rotation);}}
+      turn('spine',new pc.Vec3(0,0,1),9);turn('spine1',new pc.Vec3(0,0,1),3);turn('head',new pc.Vec3(0,0,1),-5);
+    }
     else if(pose===0){turn('spine',forward,2);turn('head',up,-8);}
     else if(reina&&pose===1){turn('spine1',up,-6);turn('head',up,7);}
     else if(pose===3){turn('spine',forward,-4);turn('head',up,12);}else if(pose===4){turn('spine',forward,3);turn('head',up,-7);}
@@ -379,7 +385,7 @@ async function start(){
     if(pose===2&&left&&rightArm){
       const near=left.getPosition().x<rightArm.getPosition().x?arms[0]:arms[1],far=near===arms[0]?arms[1]:arms[0];
       // Relaxed bent elbows, no forced wrist target inside the side panel.
-      relax(near,.055);relax(far,.015);
+      const hip=find('hips')?.getPosition().clone();if(hip&&near.a){const sign=signOf(near.a);solve(near,hip.add(forward.clone().mulScalar(.19)).add(right.clone().mulScalar(sign*.10)).add(up.clone().mulScalar(.04)),new pc.Vec3(.7,0,0).add(forward.clone().mulScalar(.30)));}else relax(near,.055);relax(far,.015);
     }else if(pose===3){
       const hip=find('hips')?.getPosition().clone()??middle.clone().sub(up.clone().mulScalar(.39));
       for(const [i,arm] of arms.entries()){if(!arm.a)continue;if(i===0){const sign=signOf(arm.a);solve(arm,hip.clone().add(right.clone().mulScalar(sign*span*.52)).add(up.clone().mulScalar(.08)).add(forward.clone().mulScalar(.05)),right.clone().mulScalar(sign).add(forward.clone().mulScalar(.18)));}else relax(arm);}
