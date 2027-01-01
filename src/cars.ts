@@ -50,7 +50,24 @@ function rivalMetallicPaint(model:pc.Entity,frontSign:number,gunmetal:boolean){
   const src=mi.material;if(!(src instanceof pc.StandardMaterial))continue;
   const label=src.name+' '+mi.node.name;
   const painted=/M_CarPaint(?:Normal)?_Max|paint|car.?body|body.?color|bodywork/i.test(label),attachment=/mirror|canard|dive.?plane|front.?splitter|bumper.?fin|aero.?fin/i.test(label),rgb=src.diffuse,green=rgb.g>.14&&rgb.g>rgb.r*1.17&&rgb.g>rgb.b*1.23;const p=inv?.transformPoint(mi.aabb.center),h=mi.aabb.halfExtents;const mirrorShell=!!p&&Math.abs(p.x)>.76&&p.y-(frontSign>0?-.51:0)>.72&&p.y-(frontSign>0?-.51:0)<1.24&&Math.abs(p.z)<1.15&&h.x<.25&&h.y<.22&&h.z<.34;const canard=!!p&&p.z*frontSign>1.52&&Math.abs(p.x)>.63&&p.y-(frontSign>0?-.51:0)>.05&&p.y-(frontSign>0?-.51:0)<.49&&h.x<.40&&h.y<.28&&h.z<.65;const smallAero=!!src.diffuseMap&&(mirrorShell||canard);const protectedSurface=/glass|window|windscreen|windshield|rubber|light|lamp|lens|wheel|rim|tire|tyre|interior|chrome|reflector/i.test(label);if(protectedSurface)continue;if(gunmetal){if(!/M_Carpaint(?:Normal)?_Max/i.test(mi.node.name))continue;}else{if(!(painted||attachment||green||smallAero))continue;if(!attachment&&!green&&!smallAero&&/trim|carbon/i.test(label))continue;}
-  let mat=cache.get(src);if(!mat){mat=src.clone();mat.name=gunmetal?'Hinata Dark Gunmetal Metallic':'Iroha White Silver Metallic';mat.diffuse=gunmetal?new pc.Color(.30,.32,.35):new pc.Color(.83,.86,.91);mat.diffuseMap=null;mat.diffuseVertexColor=false;mat.useMetalness=true;mat.metalness=.72;mat.metalnessMap=null;mat.gloss=gunmetal?.82:.84;mat.glossMap=null;mat.clearCoat=.94;mat.clearCoatGloss=.91;mat.reflectivity=gunmetal?.82:.88;mat.emissive=new pc.Color(0,0,0);mat.emissiveMap=null;mat.emissiveIntensity=0;mat.update();cache.set(src,mat);}mi.material=mat;
+  let mat=cache.get(src);if(!mat){
+    if(gunmetal){
+      // Preserve the existing SR15 finish.
+      mat=src.clone();mat.name='Hinata Dark Gunmetal Metallic';mat.diffuse=new pc.Color(.30,.32,.35);mat.diffuseMap=null;mat.diffuseVertexColor=false;mat.useMetalness=true;mat.metalness=.72;mat.metalnessMap=null;mat.gloss=.82;mat.glossMap=null;mat.clearCoat=.94;mat.clearCoatGloss=.91;mat.reflectivity=.82;
+    }else{
+      // Unlike the SR15 (created with a fresh StandardMaterial in fitCar), the SR14
+      // used to clone the imported body material, retaining its original specular,
+      // AO and reflection controls. Use a clean PBR paint, with only its normal
+      // detail and culling carried over. Don't inherit the old roughness/maps.
+      mat=new pc.StandardMaterial();mat.name='Iroha White Silver Metallic PBR';mat.cull=src.cull;
+      mat.diffuse=new pc.Color(.83,.86,.91);mat.diffuseVertexColor=false;
+      mat.useLighting=true;mat.useSkybox=true;mat.useMetalness=true;mat.metalness=.86;mat.useMetalnessSpecularColor=false;
+      mat.gloss=.93;mat.specular=new pc.Color(1,1,1);mat.specularityFactor=1;mat.reflectivity=1;
+      mat.clearCoat=1;mat.clearCoatGloss=.96;
+      if(src.normalMap){mat.normalMap=src.normalMap;mat.normalMapUv=src.normalMapUv;mat.normalMapTiling.copy(src.normalMapTiling);mat.normalMapOffset.copy(src.normalMapOffset);mat.bumpiness=.46;}
+    }
+    mat.emissive=new pc.Color(0,0,0);mat.emissiveMap=null;mat.emissiveIntensity=0;mat.update();cache.set(src,mat);
+  }mi.material=mat;
  }
 }
 
