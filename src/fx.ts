@@ -49,7 +49,9 @@ function parkingNightAtlas(app:pc.Application,dark=false){
  tex.unlock();const source=pc.EnvLighting.generateLightingSource(tex);const atlas=pc.EnvLighting.generateAtlas(source);source.destroy();tex.destroy();cache.set(app,atlas);return atlas;
 }
 export function parkingEffects(app:pc.Application,camera:pc.Entity,night:boolean){
- const prior=frames.get(camera);const quality=cinematicEnabled();let frame:pc.CameraFrame|undefined=prior;let focused=false;
+ // NORMAL is a direct forward-rendered geometry inspection mode: no CameraFrame, grading, bloom or DOF.
+ if(!cinematicEnabled())return {focus:(_close:boolean,_distance:number)=>{},restore:()=>{}};
+ const prior=frames.get(camera);const quality=true;let frame:pc.CameraFrame|undefined=prior;let focused=false;
  if(quality&&night){try{app.scene.envAtlas=parkingNightAtlas(app,true);}catch(e){console.warn('Night reflection fallback',e);}}
  try{if(!frame){frame=new pc.CameraFrame(app,camera.camera!);frames.set(camera,frame);}configureFrame(frame,night,true,quality);}
  catch(e){console.warn('Parking postprocessing fallback',e);if(!prior&&frame){try{frame.destroy();}catch{}frames.delete(camera);frame=undefined;}}
