@@ -1,9 +1,11 @@
 import {cars,fitCar} from './cars';
 import * as pc from 'playcanvas';
 export type Sticker={image:string,side:string,x:number,y:number,w:number,h:number,angle:number};
-export type Custom={aero?:Record<string,string>,color:string,stickers:Sticker[],wheel?:string,camberFront?:number,camberRear?:number,rideFront?:number,rideRear?:number,wheelInch?:number,wheelFront?:number,wheelRear?:number};
+export type Custom={aero?:Record<string,string>,metallicPaint?:boolean,color:string,stickers:Sticker[],wheel?:string,camberFront?:number,camberRear?:number,rideFront?:number,rideRear?:number,wheelInch?:number,wheelFront?:number,wheelRear?:number};
 export function readCustom(name:string):Custom{try{const v=JSON.parse(localStorage.getItem('next-custom-'+name)||'null');if(v&&Array.isArray(v.stickers))return v;}catch{}return {color:'',stickers:[]};}
 const aeroParts=['front','rear','side','bonnet','wing'] as const;
+/** Fixed rival-only setup, independent of the player's saved garage. */
+export function reinaRivalCustom():Custom{return {color:'#334f7c',metallicPaint:true,stickers:[],aero:{front:'A',rear:'A',side:'A',bonnet:'A',wing:'A'}};}
 let aeroZip:Promise<Map<string,string>>|undefined;
 async function aeroUrls(){if(!aeroZip)aeroZip=(async()=>{const res=await fetch('https://raw.githubusercontent.com/sawacan/touge-next/main/rb34_aero_split_test.zip');if(!res.ok)throw Error('Aero ZIP '+res.status);const b=await res.arrayBuffer(),v=new DataView(b),out=new Map<string,string>();let e=b.byteLength-22;while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw Error('ZIP directory');let p=v.getUint32(e+16,true);for(let i=0;i<v.getUint16(e+10,true);i++){const method=v.getUint16(p+10,true),size=v.getUint32(p+20,true),n=v.getUint16(p+28,true),off=v.getUint32(p+42,true),name=new TextDecoder().decode(new Uint8Array(b,p+46,n)).split('/').pop()!;p+=46+n+v.getUint16(p+30,true)+v.getUint16(p+32,true);if(!name.endsWith('.glb'))continue;const start=off+30+v.getUint16(off+26,true)+v.getUint16(off+28,true);let blob=new Blob([b.slice(start,start+size)]);if(method===8)blob=await new Response(blob.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();else if(method!==0)throw Error('ZIP method');out.set(name,URL.createObjectURL(blob));}return out;})();try{return await aeroZip;}catch(e){aeroZip=undefined;throw e;}}
 const aeroAssets=new Map<string,Promise<pc.Asset>>();
@@ -92,7 +94,7 @@ export async function applyCustom(app:pc.Application,vehicle:pc.Entity,car:pc.En
  for(const child of [...car.children,...vehicle.children])if(child.name==='Custom decal layer')child.destroy();
  liveryCleanup.get(vehicle)?.();liveryCleanup.delete(vehicle);
  const all=(vehicle.findComponents('render') as pc.RenderComponent[]).flatMap(r=>r.meshInstances);const meshes=all.filter(paint);const surfaces=meshes.length?meshes:all.filter(mi=>mi.material instanceof pc.StandardMaterial&&!/glass|window|wheel|rim|tire|tyre|lamp|light|interior|brake/i.test(mi.material.name+' '+mi.node.name));
- for(const mi of meshes){if(!mi.material)continue;if(!originals.has(mi))originals.set(mi,mi.material);const src=originals.get(mi)! as pc.StandardMaterial;if(!data.color){mi.material=src;continue;}const m=src.clone();m.diffuse=new pc.Color().fromString(data.color);m.diffuseMap=null;m.diffuseVertexColor=false;m.update();mi.material=m;}
+ for(const mi of meshes){if(!mi.material)continue;if(!originals.has(mi))originals.set(mi,mi.material);const src=originals.get(mi)! as pc.StandardMaterial;if(!data.color){mi.material=src;continue;}const m=src.clone();m.diffuse=new pc.Color().fromString(data.color);m.diffuseMap=null;m.diffuseVertexColor=false;if(data.metallicPaint){m.name='Reina Navy Blue Metallic '+src.name;m.useMetalness=true;m.metalness=.68;m.metalnessMap=null;m.gloss=.84;m.glossMap=null;m.clearCoat=.94;m.clearCoatGloss=.91;m.reflectivity=.88;}m.update();mi.material=m;}
 
  if(!data.stickers.length||!surfaces.length)return;
  const bounds=decalBounds(vehicle,car),min=bounds.center.clone().sub(bounds.half),extent=bounds.half.clone().mulScalar(2);

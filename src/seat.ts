@@ -1,6 +1,7 @@
 import * as pc from 'playcanvas';
 export function seatPose(car:pc.Entity,seatAnchor:pc.Entity,person:pc.Entity,model:pc.Entity,selected:string,rest:Map<pc.GraphNode,pc.Quat>){
-const bone=(n:string)=>model.findByName('mixamorig:'+n);
+const nativeAliases:Record<string,string>={LeftArm:'LeftUpperArm',RightArm:'RightUpperArm',LeftForeArm:'LeftLowerArm',RightForeArm:'RightLowerArm',LeftUpLeg:'LeftUpperLeg',RightUpLeg:'RightUpperLeg',LeftLeg:'LeftLowerLeg',RightLeg:'RightLowerLeg'};
+  const bone=(n:string)=>model.findByName('mixamorig:'+n)??model.findByName('mixamorig'+n)??model.findByName(nativeAliases[n]??n);
   function aim(n:string,child:string,target:pc.Vec3){target=car.getWorldTransform().transformPoint(target);const a=bone(n),b=bone(child);if(!a||!b)return;const from=b.getPosition().clone().sub(a.getPosition()).normalize(),to=target.clone().sub(a.getPosition()).normalize();const axis=new pc.Vec3().cross(from,to);const dot=pc.math.clamp(from.dot(to),-1,1);if(axis.lengthSq()<1e-9){if(dot>0)return;axis.cross(from,new pc.Vec3(1,0,0));if(axis.lengthSq()<1e-9)axis.cross(from,new pc.Vec3(0,0,1));}const q=new pc.Quat().setFromAxisAngle(axis.normalize(),Math.acos(dot)*180/Math.PI);a.setRotation(q.mul(a.getRotation().clone()));}
 
 for(const [n,q] of rest)n.setLocalRotation(q);
