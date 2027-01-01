@@ -30,7 +30,9 @@ export function cinematic(app:pc.Application,camera:pc.Entity,_race:boolean){
  if(!cinematicEnabled())return;
  try{
  let frame=frames.get(camera);if(!frame){frame=new pc.CameraFrame(app,camera.camera!);frames.set(camera,frame);}
- configureFrame(frame,!_race||new URLSearchParams(location.search).get('night')==='1',false,true);
+ // The former preview grade is also the standard daytime course grade.
+ configureFrame(frame,true,false,true);
+ if(_race&&new URLSearchParams(location.search).get('night')==='1'){frame.bloom.intensity=.055;frame.update();}
  }catch(e){console.warn('Cinematic profile fallback',e);}
 }
 // A low-energy HDR environment supplies actual night reflections without the old daylight sky.
@@ -61,8 +63,8 @@ export function parkingEffects(app:pc.Application,camera:pc.Entity,night:boolean
 export function headlights(car:pc.Entity,is33:boolean,night=false,length=4.5){
  if(!night)return;
  for(const x of [-.64,.64]){
- const e=new pc.Entity('Headlight beam');car.addChild(e);e.setLocalPosition(x,.12,length/2-.12);e.setLocalEulerAngles(-84,0,0);
- e.addComponent('light',{type:'spot',color:new pc.Color(.94,.97,1),intensity:6,range:95,innerConeAngle:16,outerConeAngle:32,castShadows:false});
+ const e=new pc.Entity('Headlight beam');car.addChild(e);e.setLocalPosition(x,.12,length/2-.12);e.setLocalEulerAngles(-82,0,0);
+ e.addComponent('light',{type:'spot',color:new pc.Color(.94,.97,1),intensity:8,range:105,innerConeAngle:23,outerConeAngle:38,castShadows:false});
  }
 }
 
@@ -79,6 +81,7 @@ export function characterMatte(model:pc.Entity){
 export function naturalEnvironment(app:pc.Application,race:boolean){
  if(!cinematicEnabled())return;
  if(!race){try{app.scene.envAtlas=parkingNightAtlas(app);}catch(e){console.warn('Garage reflection fallback',e);}return;}
+ if(new URLSearchParams(location.search).get('night')==='1'){try{app.scene.envAtlas=parkingNightAtlas(app,true);}catch(e){console.warn('Night driving reflection fallback',e);}return;}
  try{
  const w=512,h=256;const texture=new pc.Texture(app.graphicsDevice,{width:w,height:h,format:pc.PIXELFORMAT_RGBA32F,mipmaps:false});
  const data=texture.lock() as Float32Array;
