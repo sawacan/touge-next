@@ -31,8 +31,9 @@ export function cinematic(app:pc.Application,camera:pc.Entity,_race:boolean){
  try{
  let frame=frames.get(camera);if(!frame){frame=new pc.CameraFrame(app,camera.camera!);frames.set(camera,frame);}
  // The former preview grade is also the standard daytime course grade.
- configureFrame(frame,true,false,true);
- if(_race&&new URLSearchParams(location.search).get('night')==='1'){frame.bloom.intensity=.055;frame.update();}
+ const nightRace=_race&&new URLSearchParams(location.search).get('night')==='1'&&new URLSearchParams(location.search).get('preview')!=='1';
+ // Use the actual parking color grade for night driving, with DOF disabled for visibility.
+ configureFrame(frame,true,nightRace,true);
  }catch(e){console.warn('Cinematic profile fallback',e);}
 }
 // A low-energy HDR environment supplies actual night reflections without the old daylight sky.
@@ -60,11 +61,30 @@ export function parkingEffects(app:pc.Application,camera:pc.Entity,night:boolean
  return {focus:(close:boolean,distance:number)=>{if(!frame||!quality||focused===close)return;focused=close;try{frame.dof.enabled=close;frame.dof.focusDistance=distance;frame.dof.focusRange=5.8;frame.dof.blurRadius=3.1;frame.dof.blurRings=3;frame.dof.blurRingPoints=4;frame.dof.highQuality=false;frame.dof.nearBlur=false;frame.update();}catch(e){console.warn('Lens fallback',e);}},
  restore:()=>{if(!frame)return;try{if(prior){configureFrame(prior,true,false,true);}else{frame.destroy();frames.delete(camera);}}catch(e){console.warn('Parking profile release',e);}}};
 }
+// Same emissive vertex-color sky as the cinematic parking scene. Keep the dome
+// centered on the moving camera, inside its existing far clip, without moving any terrain.
+export function drivingNightSky(app:pc.Application,camera:pc.Entity){
+ const p:number[]=[],colors:number[]=[],indices:number[]=[];
+ for(let j=0;j<=24;j++)for(let i=0;i<=48;i++){
+  const lat=-Math.PI*.49+j*Math.PI*.98/24,lon=i*Math.PI*2/48,t=Math.max(0,Math.sin(lat)),glow=Math.exp(-Math.pow(lat*4.4,2))*(.36+.64*Math.max(0,Math.sin(lon)));
+  p.push(Math.cos(lat)*Math.cos(lon),Math.sin(lat),Math.cos(lat)*Math.sin(lon));
+  colors.push(.003+glow*.014+(1-t)*.002,.005+glow*.012+(1-t)*.003,.013+glow*.014+(1-t)*.006,1);
+ }
+ for(let j=0;j<24;j++)for(let i=0;i<48;i++){const k=j*49+i;indices.push(k,k+49,k+1,k+1,k+49,k+50);}
+ const mesh=new pc.Mesh(app.graphicsDevice);mesh.setPositions(p);mesh.setNormals(pc.calculateNormals(p,indices));mesh.setColors32(new Uint8Array(colors.map(x=>Math.round(x*255))));mesh.setIndices(indices);mesh.update();
+ const m=new pc.StandardMaterial();m.diffuse=new pc.Color(0,0,0);m.useLighting=false;m.useFog=false;m.emissive=new pc.Color(1,1,1);m.emissiveVertexColor=true;m.emissiveIntensity=1;m.depthWrite=false;m.cull=pc.CULLFACE_NONE;m.update();
+ const e=new pc.Entity('Parking-style night sky');app.root.addChild(e);e.addComponent('render',{meshInstances:[new pc.MeshInstance(mesh,m)],castShadows:false,receiveShadows:false});
+ // Put the dome in the existing Skybox layer, after opaque terrain, so it cannot cover distant opaque geometry.
+ const sky=app.scene.layers.getLayerByName('Skybox');if(sky){e.render!.layers=[sky.id];sky.enabled=true;}
+ const follow=()=>{e.setPosition(camera.getPosition());const r=camera.camera!.farClip*.94;e.setLocalScale(r,r,r);};follow();app.on('prerender',follow);
+ e.once('destroy',()=>{app.off('prerender',follow);m.destroy();mesh.destroy();});
+}
 export function headlights(car:pc.Entity,is33:boolean,night=false,length=4.5){
  if(!night)return;
  for(const x of [-.64,.64]){
- const e=new pc.Entity('Headlight beam');car.addChild(e);e.setLocalPosition(x,.12,length/2-.12);e.setLocalEulerAngles(-82,0,0);
- e.addComponent('light',{type:'spot',color:new pc.Color(.94,.97,1),intensity:8,range:105,innerConeAngle:23,outerConeAngle:38,castShadows:false});
+ const e=new pc.Entity('Headlight beam');car.addChild(e);e.setLocalPosition(x,.12,length/2-.12);e.setLocalEulerAngles(-83,0,0);
+ e.addComponent('light',{type:'spot',color:new pc.Color(.90,.95,1),intensity:4.2,range:92,falloffMode:pc.LIGHTFALLOFF_LINEAR,innerConeAngle:15,outerConeAngle:26,castShadows:false});
+ const near=new pc.Entity('Near asphalt dipped beam');car.addChild(near);near.setLocalPosition(x,.12,length/2-.12);near.setLocalEulerAngles(-65,0,0);near.addComponent('light',{type:'spot',color:new pc.Color(.90,.95,1),intensity:1.25,range:13,falloffMode:pc.LIGHTFALLOFF_LINEAR,innerConeAngle:19,outerConeAngle:35,castShadows:false});
  }
 }
 
