@@ -50,7 +50,7 @@ function rivalMetallicPaint(model:pc.Entity,frontSign:number,gunmetal:boolean){
   const src=mi.material;if(!(src instanceof pc.StandardMaterial))continue;
   const label=src.name+' '+mi.node.name;
   const painted=/M_CarPaint(?:Normal)?_Max|paint|car.?body|body.?color|bodywork/i.test(label),attachment=/mirror|canard|dive.?plane|front.?splitter|bumper.?fin|aero.?fin/i.test(label),rgb=src.diffuse,green=rgb.g>.14&&rgb.g>rgb.r*1.17&&rgb.g>rgb.b*1.23;const p=inv?.transformPoint(mi.aabb.center),h=mi.aabb.halfExtents;const mirrorShell=!!p&&Math.abs(p.x)>.76&&p.y-(frontSign>0?-.51:0)>.72&&p.y-(frontSign>0?-.51:0)<1.24&&Math.abs(p.z)<1.15&&h.x<.25&&h.y<.22&&h.z<.34;const canard=!!p&&p.z*frontSign>1.52&&Math.abs(p.x)>.63&&p.y-(frontSign>0?-.51:0)>.05&&p.y-(frontSign>0?-.51:0)<.49&&h.x<.40&&h.y<.28&&h.z<.65;const smallAero=!!src.diffuseMap&&(mirrorShell||canard);const protectedSurface=/glass|window|windscreen|windshield|rubber|light|lamp|lens|wheel|rim|tire|tyre|interior|chrome|reflector/i.test(label);if(protectedSurface)continue;if(gunmetal){if(!/M_Carpaint(?:Normal)?_Max/i.test(mi.node.name))continue;}else{if(!(painted||attachment||green||smallAero))continue;if(!attachment&&!green&&!smallAero&&/trim|carbon/i.test(label))continue;}
-  let mat=cache.get(src);if(!mat){mat=src.clone();mat.name=gunmetal?'Hinata Dark Gunmetal Metallic':'Iroha White Silver Metallic';mat.diffuse=gunmetal?new pc.Color(.30,.32,.35):new pc.Color(.83,.86,.91);mat.diffuseMap=null;mat.diffuseVertexColor=false;mat.useMetalness=true;mat.metalness=gunmetal?.72:.62;mat.metalnessMap=null;mat.gloss=.82;mat.glossMap=null;mat.clearCoat=gunmetal?.94:.68;mat.clearCoatGloss=gunmetal?.91:.88;mat.reflectivity=.82;mat.emissive=new pc.Color(0,0,0);mat.emissiveMap=null;mat.emissiveIntensity=0;mat.update();cache.set(src,mat);}mi.material=mat;
+  let mat=cache.get(src);if(!mat){mat=src.clone();mat.name=gunmetal?'Hinata Dark Gunmetal Metallic':'Iroha White Silver Metallic';mat.diffuse=gunmetal?new pc.Color(.30,.32,.35):new pc.Color(.83,.86,.91);mat.diffuseMap=null;mat.diffuseVertexColor=false;mat.useMetalness=true;mat.metalness=.72;mat.metalnessMap=null;mat.gloss=gunmetal?.82:.84;mat.glossMap=null;mat.clearCoat=.94;mat.clearCoatGloss=.91;mat.reflectivity=gunmetal?.82:.88;mat.emissive=new pc.Color(0,0,0);mat.emissiveMap=null;mat.emissiveIntensity=0;mat.update();cache.set(src,mat);}mi.material=mat;
  }
 }
 
@@ -59,12 +59,12 @@ export function rivalVehicleLights(model:pc.Entity,holder:pc.Entity,name:string,
  if(!night)return;const spec=cars[name];if(!spec)return;
  const inv=holder.getWorldTransform().clone().invert(),lampCenters:(pc.Vec3|null)[]=[null,null];
  const cache=new Map<pc.Material,pc.StandardMaterial>();
- // Both supplied Silvia GLBs share front and rear reflector geometry in one primitive.
- // Split the original triangles by model-specific bounds; do not add guessed lamp spheres.
- const is14=name==='SR14',fitted=is14||name==='SR15';
+ // The supplied Silvia and RB34 GLBs share front and rear reflector geometry.
+ // Split the actual indexed triangles by measured model-specific bounds; never add guessed spheres.
+ const is14=name==='SR14',is34=name==='RB34',fitted=is14||name==='SR15'||is34;
  if(fitted){
   for(const r of model.findComponents('render') as pc.RenderComponent[])for(const mi of [...r.meshInstances]){
-   if(!(is14?/LBucket[_ :]*SetST[_ :]*Max/i:/LBucket[_ :]*Max/i).test(mi.node.name)||!(mi.material instanceof pc.StandardMaterial))continue;
+   if(!mi.visible||!r.enabled||!(is34?/Kit[01]_Light_Geo|2002Light[AB]_Material/i:is14?/LBucket[_ :]*SetST[_ :]*Max/i:/LBucket[_ :]*Max/i).test(mi.node.name)||!(mi.material instanceof pc.StandardMaterial))continue;
    const src=mi.material,mesh=mi.mesh,positions:number[]=[],normals:number[]=[],uv0:number[]=[],uv1:number[]=[],indices:number[]=[];
    if(!mesh)continue;
    mesh.getPositions(positions);mesh.getNormals(normals);mesh.getUvs(0,uv0);mesh.getUvs(1,uv1);mesh.getIndices(indices);
@@ -73,20 +73,20 @@ export function rivalVehicleLights(model:pc.Entity,holder:pc.Entity,name:string,
    for(let j=0;j+2<indices.length;j+=3){
     const a=indices[j],b=indices[j+1],c=indices[j+2],ids=[a,b,c];
     // Coordinates in the supplied GLB's unscaled mesh: +Z is nose, -Z is rear.
-    if(!ids.every(v=>positions[v*3+2]>(is14?1.65:1.55)&&positions[v*3+1]>.37)){rear.push(a,b,c);continue;}
+    if(!ids.every(v=>{const x=Math.abs(positions[v*3]),y=positions[v*3+1],z=positions[v*3+2];return is34?x>.35&&x<.80&&y>.55&&z>1.85:z>(is14?1.65:1.55)&&y>.37;})){rear.push(a,b,c);continue;}
     // The separate round projector bowls are present in the original reflector mesh.
     // Use their measured native vertex bounds, not a placed sphere or a guessed light offset.
-    const projector=ids.every(v=>{const x=Math.abs(positions[v*3]),y=positions[v*3+1],z=positions[v*3+2];return is14?x>=.5525&&x<=.6354&&y>=.4043&&y<=.4876&&z>=1.9721&&z<=1.9984:x>=.5603&&x<=.6300&&y>=.3986&&y<=.4694&&z>=1.9089&&z<=1.9312;});
+    const projector=ids.every(v=>{const x=Math.abs(positions[v*3]),y=positions[v*3+1],z=positions[v*3+2];return is34?x>=.5925&&x<=.6318&&y>=.604&&y<=.644&&z>=2.011&&z<=2.056:is14?x>=.5525&&x<=.6354&&y>=.4043&&y<=.4876&&z>=1.9721&&z<=1.9984:x>=.5603&&x<=.6300&&y>=.3986&&y<=.4694&&z>=1.9089&&z<=1.9312;});
     (projector?projectors:front).push(a,b,c);
     if(projector)for(const v of ids)if(!seen.has(v)){seen.add(v);const p=inv.transformPoint(transform.transformPoint(new pc.Vec3(positions[v*3],positions[v*3+1],positions[v*3+2])));const side=p.x<0?0:1;centers[side].add(p);counts[side]++;}
    }
    if(!front.length)continue;
    const app=pc.Application.getApplication();if(!app)continue;
    const makeMesh=(tris:number[])=>{const m=new pc.Mesh(app.graphicsDevice);m.setPositions(positions);if(normals.length)m.setNormals(normals);if(uv0.length)m.setUvs(0,uv0);if(uv1.length)m.setUvs(1,uv1);m.setIndices(tris);m.update(pc.PRIMITIVE_TRIANGLES);return m;};
-   const lit=src.clone();lit.name=name+' actual headlamp reflector';lit.emissive=new pc.Color(.82,.88,.96);lit.emissiveMap=src.diffuseMap;lit.emissiveMapUv=src.diffuseMapUv;lit.emissiveMapTiling.copy(src.diffuseMapTiling);lit.emissiveMapOffset.copy(src.diffuseMapOffset);lit.emissiveIntensity=is14?2.10:2.50;lit.update();
+   const lit=src.clone();lit.name=name+' actual headlamp reflector';lit.emissive=new pc.Color(.82,.88,.96);lit.emissiveMap=src.diffuseMap;lit.emissiveMapUv=src.diffuseMapUv;lit.emissiveMapTiling.copy(src.diffuseMapTiling);lit.emissiveMapOffset.copy(src.diffuseMapOffset);lit.emissiveIntensity=is34?2.35:is14?2.10:2.50;lit.update();
    const lens=new pc.Entity(name+' original reflector surfaces');mi.node.addChild(lens);
    const parts=[new pc.MeshInstance(makeMesh(front),lit,lens)];
-   const core=src.clone();core.name=name+' actual round projector lens';core.emissive=new pc.Color(.88,.94,1);core.emissiveMap=null;core.emissiveIntensity=is14?1.45:1.72;core.update();
+   const core=src.clone();core.name=name+' actual round projector lens';core.emissive=new pc.Color(.88,.94,1);core.emissiveMap=null;core.emissiveIntensity=is34?1.62:is14?1.45:1.72;core.update();
    if(projectors.length)parts.push(new pc.MeshInstance(makeMesh(projectors),core,lens));
    if(rear.length)parts.push(new pc.MeshInstance(makeMesh(rear),src,lens));
    lens.addComponent('render',{meshInstances:parts,castShadows:false,receiveShadows:r.receiveShadows});
