@@ -11,7 +11,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){document.getElementById('race-loading')?.remove();errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.4.172';
+const VERSION='0.4.173';
 // An explicit render query can open the requested inspection mode without changing the default on ordinary visits.
 try{const u=new URL(location.href),mode=u.searchParams.get('render');if(mode==='normal'||mode==='cinematic'){localStorage.setItem('next-render-mode',mode);u.searchParams.delete('render');history.replaceState(null,'',u.href);}}catch{}
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
@@ -270,18 +270,18 @@ async function start(){
   const unavailable=()=>screen('準備中',[['現在は未実装です',()=>{}]],showModes);
   function launchTA(id:string,night:boolean,rival?:{car:string;driver:string}){document.documentElement.classList.add('race-page');location.search='?ta='+encodeURIComponent(selected)+'&course='+encodeURIComponent(id)+(night?'&night=1':'')+(new URLSearchParams(location.search).get('physics')==='legacy'?'&physics=legacy':'')+(rival?'&rival='+encodeURIComponent(rival.car)+'&rivalDriver='+encodeURIComponent(rival.driver):'')+'&v='+VERSION+'&_='+Date.now();}
   function course(kind:string,initial=0,initialNight=false){
-    let index=initial,night=initialNight;const entries=[['shiramine','白峰峠','SHIRAMINE']];
+    let index=initial,night=initialNight,timePhase=false;const entries=[['shiramine','白峰峠','SHIRAMINE']];
     const render=()=>{const [id,name,en]=entries[index];screen('COURSE SELECT',[],showModes);mode.classList.add('course-full');mode.style.cssText='position:absolute;inset:0;width:100%;height:100%;max-width:none;background:#061019;padding:0;overflow:hidden;display:block';mode.replaceChildren();
-      const preview=document.createElement('iframe');preview.title='コースプレビュー';const previewUrl=()=>'?ta='+encodeURIComponent(selected)+'&course='+id+'&preview=1'+(night?'&night=1':'')+'&v='+VERSION;preview.src=previewUrl();preview.style.cssText='position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none';mode.append(preview);
+      const preview=document.createElement('iframe');preview.title='コースプレビュー';const previewUrl=()=>'?ta='+encodeURIComponent(selected)+'&course='+id+'&preview=1'+(timePhase&&night?'&night=1':'')+'&v='+VERSION;preview.src=previewUrl();preview.style.cssText='position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none';mode.append(preview);
       const shade=document.createElement('div');shade.style.cssText='position:absolute;inset:0;background:linear-gradient(90deg,#08121feb 0%,#08121fbc 30%,#08121f33 51%,transparent 74%),linear-gradient(0deg,#050a12b0,transparent 23%);pointer-events:none';mode.append(shade);
       const top=document.createElement('div');top.style.cssText='position:absolute;left:4%;right:4%;top:4%;display:flex;justify-content:space-between;align-items:center;color:#e5edf7;font:700 clamp(10px,2vw,15px) system-ui;letter-spacing:.13em';top.innerHTML='<span>TOUGE NEXT　/　COURSE SELECT</span>';
-      const times=document.createElement('div');times.setAttribute('role','group');times.setAttribute('aria-label','走行時間帯');times.style.cssText='display:flex;gap:6px;align-items:center;flex-shrink:0';
+      const times=document.createElement('div');times.setAttribute('role','group');times.setAttribute('aria-label','走行時間帯');times.style.cssText='position:absolute;right:4%;top:32%;display:none;gap:10px;align-items:center;z-index:3;padding:12px;background:#0d1728d9;border:1px solid #526478;border-left:3px solid #f86c3b';
       const sunIcon='<svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M4.9 4.9l2.1 2.1m10 10 2.1 2.1m0-14.2-2.1 2.1m-10 10-2.1 2.1"/></svg>';
       const moonIcon='<svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.3 15.2A8.8 8.8 0 0 1 8.8 3.7 8.9 8.9 0 1 0 20.3 15.2Z"/><path d="M17 3v4m-2-2h4m2 4v2m-1-1h2"/></svg>';
-      const timeButtons=[false,true].map(value=>{const btn=document.createElement('button');btn.type='button';btn.title=value?'夜':'昼';btn.setAttribute('aria-label',btn.title);btn.innerHTML=value?moonIcon:sunIcon;btn.style.cssText='width:44px;height:42px;min-height:42px;padding:0;display:grid;place-items:center;border:1px solid #516477;border-radius:5px;box-shadow:inset 0 0 12px #192c3b;touch-action:manipulation';btn.onclick=()=>{if(night===value)return;night=value;paintTimes();preview.src=previewUrl();};times.append(btn);return btn;});
-      function paintTimes(){timeButtons.forEach((btn,i)=>{const active=night===(i===1);btn.setAttribute('aria-pressed',String(active));btn.style.background=active?'linear-gradient(150deg,#97512d,#49291e)':'linear-gradient(150deg,#203040,#101a26)';btn.style.color=active?'#ffdfb7':'#b4c7da';btn.style.borderColor=active?'#f58b59':'#516477';});}paintTimes();top.append(times);mode.append(top);
+      const timeButtons=[false,true].map(value=>{const btn=document.createElement('button');btn.type='button';btn.title=value?'ナイト':'昼';btn.setAttribute('aria-label',btn.title);btn.innerHTML=(value?moonIcon:sunIcon)+'<span style="font-size:clamp(11px,1.7vw,15px);letter-spacing:.04em">'+btn.title+'</span>';btn.style.cssText='width:clamp(82px,13vw,145px);height:clamp(62px,14vh,100px);padding:8px;display:flex;flex-direction:column;gap:7px;align-items:center;justify-content:center;border:1px solid #516477;border-radius:5px;box-shadow:inset 0 0 12px #192c3b;touch-action:manipulation';btn.onclick=()=>{if(night===value)return;night=value;paintTimes();preview.src=previewUrl();};times.append(btn);return btn;});
+      function paintTimes(){timeButtons.forEach((btn,i)=>{const active=night===(i===1);btn.setAttribute('aria-pressed',String(active));btn.style.background=active?'linear-gradient(150deg,#97512d,#49291e)':'linear-gradient(150deg,#203040,#101a26)';btn.style.color=active?'#ffdfb7':'#b4c7da';btn.style.borderColor=active?'#f58b59':'#516477';});}paintTimes();mode.append(top,times);
       const info=document.createElement('div');info.style.cssText='position:absolute;left:4%;top:16%;bottom:18%;width:36%;max-width:320px;display:flex;flex-direction:column;align-items:flex-start;color:#fff;border-left:3px solid #d0e5ff;padding-left:12px;box-sizing:border-box';info.innerHTML='<small style="color:#b9cade;letter-spacing:.18em;font-size:clamp(10px,2vw,14px)">'+en+'</small><h1 style="font:900 clamp(23px,5.4vw,52px)/1.1 system-ui;margin:3px 0 5px;text-shadow:0 3px 10px #000">'+name+'</h1><svg viewBox="0 0 170 170" style="width:auto;max-width:100%;height:100%;min-height:0;flex:1;overflow:visible"><polyline points="10.0,126.7 12.2,123.7 13.9,120.3 15.0,116.6 18.4,114.9 21.6,111.6 24.2,107.1 25.7,101.8 27.4,97.0 30.4,93.0 34.3,89.1 37.9,85.0 41.0,80.3 42.5,75.8 43.5,71.3 44.2,67.0 43.3,63.7 39.7,60.9 34.9,58.4 30.6,56.0 26.6,55.3 25.1,53.4 26.6,50.8 29.6,48.2 33.4,47.0 37.5,46.3 41.2,46.3 45.0,47.2 47.4,46.3 50.6,47.6 54.3,47.2 58.4,47.2 62.4,46.8 65.5,45.5 67.4,43.1 66.9,39.7 65.9,36.7 65.9,33.6 64.6,31.5 60.9,30.8 56.9,30.4 53.2,28.3 49.8,25.3 47.2,22.3 46.1,20.5 47.2,19.2 49.1,19.5 52.5,21.4 56.0,22.0 58.6,21.2 62.2,19.2 65.9,18.0 69.7,18.2 73.0,19.4 75.3,19.9 77.1,17.5 78.6,13.7 79.6,10.7 81.4,10.0 82.9,12.1 83.3,15.6 83.3,19.7 83.7,24.4 85.2,26.8 87.8,30.0 90.4,33.6 92.1,37.1 93.8,39.4 94.0,42.0 92.9,45.2 92.3,48.3 92.9,51.3 94.0,54.3 93.2,57.9 92.5,60.7 94.2,63.7 96.4,67.0 97.7,70.6 100.3,72.8 101.5,75.1 100.3,78.1 98.5,81.3 97.2,84.4 96.4,87.4 97.5,89.5 100.9,91.5 103.0,94.2 105.2,96.8 107.8,96.6 111.0,94.9 114.4,95.7 117.5,94.5 119.8,91.9 121.8,88.2 123.5,87.2 124.8,88.7 124.7,91.4 123.5,94.9 121.8,98.8 120.2,102.2 120.3,104.5 119.8,107.4 120.3,109.5 122.4,110.4 125.6,110.8 129.0,112.7 132.3,115.5 135.7,117.4 138.9,116.0 141.3,116.4 142.6,118.5 143.0,122.2 143.0,125.8 144.5,128.2 147.1,130.1 149.2,129.9 152.1,128.0 155.0,126.5 157.0,127.5 159.3,129.9 159.6,133.6 160.0,136.1" fill="none" stroke="#17283a" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><polyline points="10.0,126.7 12.2,123.7 13.9,120.3 15.0,116.6 18.4,114.9 21.6,111.6 24.2,107.1 25.7,101.8 27.4,97.0 30.4,93.0 34.3,89.1 37.9,85.0 41.0,80.3 42.5,75.8 43.5,71.3 44.2,67.0 43.3,63.7 39.7,60.9 34.9,58.4 30.6,56.0 26.6,55.3 25.1,53.4 26.6,50.8 29.6,48.2 33.4,47.0 37.5,46.3 41.2,46.3 45.0,47.2 47.4,46.3 50.6,47.6 54.3,47.2 58.4,47.2 62.4,46.8 65.5,45.5 67.4,43.1 66.9,39.7 65.9,36.7 65.9,33.6 64.6,31.5 60.9,30.8 56.9,30.4 53.2,28.3 49.8,25.3 47.2,22.3 46.1,20.5 47.2,19.2 49.1,19.5 52.5,21.4 56.0,22.0 58.6,21.2 62.2,19.2 65.9,18.0 69.7,18.2 73.0,19.4 75.3,19.9 77.1,17.5 78.6,13.7 79.6,10.7 81.4,10.0 82.9,12.1 83.3,15.6 83.3,19.7 83.7,24.4 85.2,26.8 87.8,30.0 90.4,33.6 92.1,37.1 93.8,39.4 94.0,42.0 92.9,45.2 92.3,48.3 92.9,51.3 94.0,54.3 93.2,57.9 92.5,60.7 94.2,63.7 96.4,67.0 97.7,70.6 100.3,72.8 101.5,75.1 100.3,78.1 98.5,81.3 97.2,84.4 96.4,87.4 97.5,89.5 100.9,91.5 103.0,94.2 105.2,96.8 107.8,96.6 111.0,94.9 114.4,95.7 117.5,94.5 119.8,91.9 121.8,88.2 123.5,87.2 124.8,88.7 124.7,91.4 123.5,94.9 121.8,98.8 120.2,102.2 120.3,104.5 119.8,107.4 120.3,109.5 122.4,110.4 125.6,110.8 129.0,112.7 132.3,115.5 135.7,117.4 138.9,116.0 141.3,116.4 142.6,118.5 143.0,122.2 143.0,125.8 144.5,128.2 147.1,130.1 149.2,129.9 152.1,128.0 155.0,126.5 157.0,127.5 159.3,129.9 159.6,133.6 160.0,136.1" fill="none" stroke="#d0e4f4" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><circle cx="10" cy="126.7" r="4" fill="#7cd9be"/><circle cx="160" cy="136.1" r="4" fill="#ee9964"/></svg><small style="color:#b9cade;font-size:clamp(9px,1.7vw,13px)">山岳コース</small>';mode.append(info);
-      const actions=document.createElement('div');actions.style.cssText='position:absolute;left:4%;right:4%;bottom:4%;display:flex;gap:8px;align-items:center';const button=(label:string,fn:()=>void)=>{const b=document.createElement('button');b.textContent=label;b.onclick=fn;b.style.cssText='min-height:34px;padding:6px 15px;font-weight:750';return b;};actions.append(button('戻る',showModes));if(entries.length>1){actions.append(button('◀',()=>{index=(index+entries.length-1)%entries.length;render();}),button('▶',()=>{index=(index+1)%entries.length;render();}));}const select=button('決定　/　SELECT',()=>{if(kind==='TA')launchTA(id,night);else parking(kind,id,name,night);});select.style.marginLeft='auto';select.style.background='#dce9f3';select.style.color='#10263a';actions.append(select);mode.append(actions);
+      const actions=document.createElement('div');actions.style.cssText='position:absolute;left:4%;right:4%;bottom:4%;display:flex;gap:8px;align-items:center';const button=(label:string,fn:()=>void)=>{const b=document.createElement('button');b.textContent=label;b.onclick=fn;b.style.cssText='min-height:34px;padding:6px 15px;font-weight:750';return b;};const backButton=button('戻る',()=>{if(timePhase){timePhase=false;render();}else showModes();});actions.append(backButton);if(entries.length>1&&!timePhase){actions.append(button('◀',()=>{index=(index+entries.length-1)%entries.length;render();}),button('▶',()=>{index=(index+1)%entries.length;render();}));}const select=button('決定　/　SELECT',()=>{if(!timePhase){timePhase=true;top.innerHTML='<span>TOUGE NEXT　/　TIME SELECT</span>';times.style.display='flex';if(night)preview.src=previewUrl();return;}if(kind==='TA')launchTA(id,night);else parking(kind,id,name,night);});select.style.marginLeft='auto';select.style.background='#dce9f3';select.style.color='#10263a';actions.append(select);mode.append(actions);if(timePhase){top.innerHTML='<span>TOUGE NEXT　/　TIME SELECT</span>';times.style.display='flex';}
     };render();
   }
   let rivalScene:pc.Entity|null=null;let restoreParking:(()=>void)|null=null;let parkingPools:string[][]=[];let parkingCharacters:(keyof typeof characters)[][]=[];let parkingSlots:number[][]=[];let parkingPoses:number[][]=[];let rivalTick:((dt:number)=>void)|null=null;let rivalSerial=0;
@@ -292,18 +292,40 @@ async function start(){
   }
   // Pick one rigged pose per rival on arrival; keep it stable while browsing the lot.
   function poseRivalDriver(personHolder:pc.Entity,mesh:pc.Entity,holder:pc.Entity,carModel:pc.Entity,roll:number,crossed?:pc.Asset,driverKey?:keyof typeof characters){
-    const reina=driverKey==='reina',hinata=driverKey==='hinata';let pose=Math.min(3,Math.floor((roll??0)*4));const carBB=bounds(carModel),origin=holder.getPosition(),edge=carBB?carBB.center.x+carBB.halfExtents.x-origin.x:.92;
-    personHolder.setLocalPosition(edge+(pose===2?.44:.57),0,pose===2?.22:-.30);
+    const reina=driverKey==='reina',hinata=driverKey==='hinata';let pose=Math.min(4,Math.floor((roll??0)*5));const carBB=bounds(carModel),origin=holder.getPosition(),edge=carBB?carBB.center.x+carBB.halfExtents.x-origin.x:.92;
+    personHolder.setLocalPosition(edge+(pose===2?.30:pose===4?.34:.36),0,pose===2?.22:-.30);
     personHolder.setLocalEulerAngles(0,pose===2?174:160,0);
     // Evaluate the actual visible car's collision envelope at the ankles, knees,
     // thighs and feet, with margin for shoes/clothes. Never use the hip alone.
     const bones:pc.GraphNode[]=[];const collect=(n:pc.GraphNode)=>{bones.push(n);n.children.forEach(collect);};collect(mesh);
     const find=(suffix:string)=>bones.find(n=>n.name.toLowerCase().replace(/[^a-z]/g,'').endsWith(suffix.toLowerCase()));
-    const panels:pc.BoundingBox[]=[];for(const r of carModel.findComponents('render') as pc.RenderComponent[])if(r.enabled)for(const mi of r.meshInstances)if(mi.visible&&mi.mesh){const bb=mi.aabb,c=bb.center,h=bb.halfExtents;if(c.x+h.x>origin.x+.30&&Math.abs(c.z-origin.z)<h.z+1.0&&c.y+h.y>origin.y-.15&&c.y-h.y<origin.y+1.7)panels.push(bb.clone());}
+    // Rasterize the actual side mesh into a small y/z depth profile. A whole
+    // mesh's bounding box can include the mirror, wing and wheel arch even where
+    // the door is recessed; that was pushing the character too far away.
+    const panels:pc.BoundingBox[]=[],step=.045,yMin=-.18,zMin=-1.12,ny=42,nz=51,profile=new Float32Array(ny*nz);profile.fill(-Infinity);let samples=0;
+    const put=(iy:number,iz:number,x:number)=>{if(iy<0||iy>=ny||iz<0||iz>=nz||x<origin.x+.30)return;const idx=iy*nz+iz;if(!Number.isFinite(profile[idx]))samples++;profile[idx]=Math.max(profile[idx],x);};
+    const mark=(x:number,y:number,z:number)=>put(Math.floor((y-yMin)/step),Math.floor((z-zMin)/step),x);
+    for(const r of carModel.findComponents('render') as pc.RenderComponent[])if(r.enabled)for(const mi of r.meshInstances)if(mi.visible&&mi.mesh){
+      const bb=mi.aabb,c=bb.center,h=bb.halfExtents;if(c.x+h.x<=origin.x+.30||Math.abs(c.z-origin.z)>h.z+1.25||c.y+h.y<origin.y-.15||c.y-h.y>origin.y+1.7)continue;panels.push(bb.clone());
+      const vs:number[]=[],ix:number[]=[];mi.mesh.getPositions(vs);mi.mesh.getIndices(ix);if(!vs.length)continue;const wt=mi.node.getWorldTransform(),w=new pc.Vec3(),p=new pc.Vec3();const v=new Float32Array(vs.length);
+      for(let k=0;k<vs.length;k+=3){p.set(vs[k],vs[k+1],vs[k+2]);wt.transformPoint(p,w);v[k]=w.x;v[k+1]=w.y-origin.y;v[k+2]=w.z-origin.z;mark(w.x,v[k+1],v[k+2]);}
+      const n=ix.length||vs.length/3;
+      for(let k=0;k+2<n;k+=3){const ia=(ix.length?ix[k]:k)*3,ib=(ix.length?ix[k+1]:k+1)*3,ic=(ix.length?ix[k+2]:k+2)*3;const ax=v[ia],ay=v[ia+1],az=v[ia+2],bx=v[ib],by=v[ib+1],bz=v[ib+2],cx=v[ic],cy=v[ic+1],cz=v[ic+2];if(Math.max(ax,bx,cx)<origin.x+.30)continue;
+        const y0=Math.max(0,Math.floor((Math.min(ay,by,cy)-yMin)/step)),y1=Math.min(ny-1,Math.floor((Math.max(ay,by,cy)-yMin)/step)),z0=Math.max(0,Math.floor((Math.min(az,bz,cz)-zMin)/step)),z1=Math.min(nz-1,Math.floor((Math.max(az,bz,cz)-zMin)/step));if(y0>y1||z0>z1)continue;
+        if(y0===y1&&z0===z1){put(y0,z0,Math.max(ax,bx,cx));continue;}
+        const dy=by-ay,dz=bz-az,ey=cy-ay,ez=cz-az,det=dy*ez-dz*ey;
+        for(let iy=y0;iy<=y1;iy++)for(let iz=z0;iz<=z1;iz++){if(Math.abs(det)<1e-9){put(iy,iz,Math.max(ax,bx,cx));continue;}const py=yMin+(iy+.5)*step-ay,pz=zMin+(iz+.5)*step-az,u=(py*ez-pz*ey)/det,q=(dy*pz-dz*py)/det;if(u>=-.035&&q>=-.035&&u+q<=1.035)put(iy,iz,ax+(bx-ax)*u+(cx-ax)*q);}
+      }
+    }
     const lower=['left','right'].map(side=>({hip:find(side+'upleg')??find(side+'thigh'),knee:find(side+'leg')??find(side+'lowerleg')??find(side+'calf'),foot:find(side+'foot'),toe:find(side+'toebase')??find(side+'toe')}));
-    const sideAt=(p:pc.Vec3,r:number)=>{let limit=-Infinity;for(const bb of panels){const c=bb.center,h=bb.halfExtents;if(Math.abs(p.y-c.y)>h.y+r||Math.abs(p.z-c.z)>h.z+r)continue;limit=Math.max(limit,c.x+h.x);}return limit;};
+    const sideAt=(p:pc.Vec3,r:number)=>{let limit=-Infinity;if(samples){
+      const y=p.y-origin.y,z=p.z-origin.z;
+      const y0=Math.max(0,Math.floor((y-r-yMin)/step)),y1=Math.min(ny-1,Math.floor((y+r-yMin)/step)),z0=Math.max(0,Math.floor((z-r-zMin)/step)),z1=Math.min(nz-1,Math.floor((z+r-zMin)/step));
+      for(let iy=y0;iy<=y1;iy++)for(let iz=z0;iz<=z1;iz++){const x=profile[iy*nz+iz];if(!Number.isFinite(x))continue;const dy=Math.max(0,Math.abs(y-(yMin+(iy+.5)*step))-step*.5),dz=Math.max(0,Math.abs(z-(zMin+(iz+.5)*step))-step*.5);if(dy*dy+dz*dz<=r*r)limit=Math.max(limit,x);}
+      return limit;
+    }for(const bb of panels){const c=bb.center,h=bb.halfExtents;if(Math.abs(p.y-c.y)>h.y+r||Math.abs(p.z-c.z)>h.z+r)continue;limit=Math.max(limit,c.x+h.x);}return limit;};
     const placeSafely=(contact:boolean)=>{let move=-Infinity,count=0;
-      const test=(p:pc.Vec3,r:number)=>{const side=sideAt(p,r);if(Number.isFinite(side)){move=Math.max(move,side+r+.035-p.x);count++;}};
+      const test=(p:pc.Vec3,r:number)=>{const side=sideAt(p,r);if(Number.isFinite(side)){move=Math.max(move,side+r+.018-p.x);count++;}};
       const segment=(x:pc.GraphNode|undefined,y:pc.GraphNode|undefined,r:number)=>{if(!x||!y)return;for(let j=0;j<=4;j++)test(x.getPosition().clone().lerp(x.getPosition(),y.getPosition(),j/4),r);};
       for(const leg of lower){if(leg.hip)test(leg.hip.getPosition(),.135);if(leg.knee)test(leg.knee.getPosition(),.125);if(leg.foot)test(leg.foot.getPosition(),.145);if(leg.toe)test(leg.toe.getPosition(),.12);segment(leg.hip,leg.knee,.13);segment(leg.knee,leg.foot,.12);segment(leg.foot,leg.toe,.12);}
       const hips=find('hips');if(hips)test(hips.getPosition(),.15);
@@ -311,7 +333,7 @@ async function start(){
       if(!count){const bb=bounds(mesh);if(bb&&carBB)move=carBB.center.x+carBB.halfExtents.x+.05-(bb.center.x-bb.halfExtents.x);}
       if(!Number.isFinite(move))return;
       // Only the static lean may move closer, never farther inward than the full limb envelope.
-      const dx=contact?Math.max(-.24,move):Math.max(0,move);
+      const dx=contact?Math.max(-.34,move):Math.max(0,move);
       if(Math.abs(dx)>.002){const p=personHolder.getLocalPosition().clone();personHolder.setLocalPosition(p.x+dx,p.y,p.z);}
     };
     // Crossed arms must use a genuine rig-authored standing clip. The previous
@@ -336,7 +358,7 @@ async function start(){
     if(reina){
       const hips=find('hips'),legs=['left','right'].map(side=>({side,a:find(side+'upleg')??find(side+'thigh'),b:find(side+'leg')??find(side+'lowerleg')??find(side+'calf'),c:find(side+'foot')}));
       const ready=legs.filter(l=>l.a&&l.b&&l.c);if(hips&&ready.length===2){
-        const center=ready[0].c!.getPosition().clone().add(ready[1].c!.getPosition()).mulScalar(.5),support=((roll??0)*4)%1<.5?1:-1;
+        const center=ready[0].c!.getPosition().clone().add(ready[1].c!.getPosition()).mulScalar(.5),support=((roll??0)*5)%1<.5?1:-1;
         const feet=ready.map(l=>{const p=l.c!.getPosition().clone(),sign=Math.sign(l.a!.getPosition().clone().sub(hips.getPosition()).dot(right))|| (l.side==='left'?1:-1);const width=pose===2?(sign===support?.11:.15):(sign===support?.13:.17);const target=p.clone().add(right.clone().mulScalar(sign*width-p.clone().sub(center).dot(right))).add(forward.clone().mulScalar(sign===support?-.025:.065));return {l,target,sign,rotation:l.c!.getRotation().clone()};});
         hips.setPosition(hips.getPosition().clone().add(right.clone().mulScalar(support*.036)).sub(up.clone().mulScalar(.032)));
         turn('hips',forward,support*3);turn('spine',forward,-support*4);turn('spine1',forward,-support*1.5);turn('head',forward,support*1.5);
@@ -345,10 +367,10 @@ async function start(){
     }
     // Lean towards the car from a planted stance, rather than sliding the
     // entire body through the door. The final limb envelope determines contact.
-    if(pose===2){turn('spine',new pc.Vec3(0,0,1),10);turn('spine1',new pc.Vec3(0,0,1),3);turn('head',new pc.Vec3(0,0,1),-5);}
+    if(pose===2){turn('spine',new pc.Vec3(0,0,1),13);turn('spine1',new pc.Vec3(0,0,1),4);turn('head',new pc.Vec3(0,0,1),-5);}
     else if(pose===0){turn('spine',forward,2);turn('head',up,-8);}
     else if(reina&&pose===1){turn('spine1',up,-6);turn('head',up,7);}
-    else if(pose===3){turn('spine',forward,-4);turn('head',up,12);}
+    else if(pose===3){turn('spine',forward,-4);turn('head',up,12);}else if(pose===4){turn('spine',forward,3);turn('head',up,-7);}
     const left=arms[0].a,rightArm=arms[1].a;
     const middle=left&&rightArm?left.getPosition().clone().add(rightArm.getPosition()).mulScalar(.5):personHolder.getPosition().clone().add(up.clone().mulScalar(1.28));
     const span=left&&rightArm?left.getPosition().distance(rightArm.getPosition()):.34;
@@ -361,6 +383,18 @@ async function start(){
     }else if(pose===3){
       const hip=find('hips')?.getPosition().clone()??middle.clone().sub(up.clone().mulScalar(.39));
       for(const [i,arm] of arms.entries()){if(!arm.a)continue;if(i===0){const sign=signOf(arm.a);solve(arm,hip.clone().add(right.clone().mulScalar(sign*span*.52)).add(up.clone().mulScalar(.08)).add(forward.clone().mulScalar(.05)),right.clone().mulScalar(sign).add(forward.clone().mulScalar(.18)));}else relax(arm);}
+    }else if(pose===4){
+      // Pocket stance: bent elbows, wrists at the garment opening, fingers pointing
+      // down. The hoodie character uses the front pouch; others use trouser pockets.
+      const hip=find('hips')?.getPosition().clone()??middle.clone().sub(up.clone().mulScalar(.4));
+      const both=hinata||((roll??0)*5)%1>.48;
+      for(const [i,arm] of arms.entries()){if(!arm.a||!arm.b||!arm.c)continue;if(!both&&i===1){relax(arm,.04);continue;}
+        const sign=signOf(arm.a),thigh=lower[i].hip?.getPosition().clone()??hip.clone().add(right.clone().mulScalar(sign*.12));
+        const target=hinata?hip.clone().add(up.clone().mulScalar(.19)).add(forward.clone().mulScalar(.14)).add(right.clone().mulScalar(sign*.10)):thigh.clone().add(up.clone().mulScalar(.045)).add(forward.clone().mulScalar(.12)).add(right.clone().mulScalar(sign*.045));
+        solve(arm,target,right.clone().mulScalar(sign).sub(forward.clone().mulScalar(.30)));
+        const finger=find(arm.side+'handmiddle1')??find(arm.side+'middle1')??find(arm.side+'handindex1');
+        if(finger){const wrist=arm.c.getPosition().clone();aim(arm.c,finger,wrist.sub(up.clone().mulScalar(.12)).sub(forward.clone().mulScalar(.025)).sub(right.clone().mulScalar(sign*.025)));}
+      }
     }else for(const [i,arm] of arms.entries())relax(arm,i===0?(reina&&pose===1?.065:.04):0);
     placeSafely(pose===2);
   }
