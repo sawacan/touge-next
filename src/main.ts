@@ -11,7 +11,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){document.getElementById('race-loading')?.remove();errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.4.177';
+const VERSION='0.4.178';
 // An explicit render query can open the requested inspection mode without changing the default on ordinary visits.
 try{const u=new URL(location.href),mode=u.searchParams.get('render');if(mode==='normal'||mode==='cinematic'){localStorage.setItem('next-render-mode',mode);u.searchParams.delete('render');history.replaceState(null,'',u.href);}}catch{}
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
@@ -287,7 +287,7 @@ async function start(){
   let rivalScene:pc.Entity|null=null;let restoreParking:(()=>void)|null=null;let parkingPools:string[][]=[];let parkingCharacters:(keyof typeof characters)[][]=[];let parkingSlots:number[][]=[];let parkingPoses:number[][]=[];let rivalTick:((dt:number)=>void)|null=null;let rivalSerial=0;
   function clearRivalScene(){restoreParking?.();restoreParking=null;rivalSerial++;if(rivalTick){app.off('update',rivalTick);rivalTick=null;}rivalScene?.destroy();rivalScene=null;root.classList.remove('showroom-open');mode.classList.remove('rival-ui');mode.style.cssText='';}
   function parking(kind:string,id:string,name:string,night:boolean){
-    parkingPools=[[],[],[],[],[]];parkingCharacters=[[],[],[],[],[]];parkingSlots=[[],[],[],[],[]];parkingPoses=[[],[],[],[],[]];const fixedCars:Record<keyof typeof characters,string>={iroha:'SR14',reina:'RB34',mana:'RB33',hinata:'SR15'};for(const key of ['iroha','reina','mana','hinata'] as const){const lot=Math.floor(Math.random()*5);parkingPools[lot].push(fixedCars[key]);parkingCharacters[lot].push(key);const slots=[0,1,2,3].filter(x=>!parkingSlots[lot].includes(x));parkingSlots[lot].push(slots[Math.floor(Math.random()*slots.length)]);parkingPoses[lot].push(Math.random());}
+    parkingPools=[[],[],[],[],[]];parkingCharacters=[[],[],[],[],[]];parkingSlots=[[],[],[],[],[]];parkingPoses=[[],[],[],[],[]];const fixedCars:Record<keyof typeof characters,string>={iroha:'SR14',reina:'RB34',mana:'RB33',hinata:'SR15'};for(const key of ['iroha','reina','mana','hinata'] as const){const lot=Math.floor(Math.random()*5);parkingPools[lot].push(fixedCars[key]);parkingCharacters[lot].push(key);const slots=[0,1,2,3].filter(x=>!parkingSlots[lot].includes(x));parkingSlots[lot].push(slots[Math.floor(Math.random()*slots.length)]);parkingPoses[lot].push(new URLSearchParams(location.search).get('rivalPose')==='pocket'?.96:Math.random());}
     void rivals(kind,id,name,night,'PARKING 1',true);
   }
   // Pick one rigged pose per rival on arrival; keep it stable while browsing the lot.
@@ -390,18 +390,30 @@ async function start(){
       const hip=find('hips')?.getPosition().clone()??middle.clone().sub(up.clone().mulScalar(.39));
       for(const [i,arm] of arms.entries()){if(!arm.a)continue;if(i===0){const sign=signOf(arm.a);solve(arm,hip.clone().add(right.clone().mulScalar(sign*span*.52)).add(up.clone().mulScalar(.08)).add(forward.clone().mulScalar(.05)),right.clone().mulScalar(sign).add(forward.clone().mulScalar(.18)));}else relax(arm);}
     }else if(pose===4){
-      // Pocket stance: bent elbows, wrists at the garment opening, fingers pointing
-      // down. The hoodie character uses the front pouch; others use trouser pockets.
+      // Trouser side pockets for every rival (including the hoodie outfit).
+      // Use the actual thigh bones as the pocket interior, not a point floating
+      // in front of the waist. Cloth overlap is intentional in this stance.
       const hip=find('hips')?.getPosition().clone()??middle.clone().sub(up.clone().mulScalar(.4));
-      const both=hinata||((roll??0)*5)%1>.70;const singleSide=((roll??0)*50)%1>.5?1:0;
-      for(const [i,arm] of arms.entries()){if(!arm.a||!arm.b||!arm.c)continue;if(!both&&i!==singleSide){relax(arm,.02);continue;}
-        const sign=signOf(arm.a),thigh=lower[i].hip?.getPosition().clone()??hip.clone().add(right.clone().mulScalar(sign*.12));
-        // Place the wrists at/below the pocket mouth and let the fingers enter the garment.
-        // Elbows stay close to the torso and slightly behind, not flared sideways.
-        const target=hinata?hip.clone().add(up.clone().mulScalar(.13)).add(forward.clone().mulScalar(.075)).add(right.clone().mulScalar(sign*.13)):thigh.clone().sub(up.clone().mulScalar(.055)).add(forward.clone().mulScalar(.025)).add(right.clone().mulScalar(sign*.015));
-        solve(arm,target,right.clone().mulScalar(sign*.16).sub(forward.clone().mulScalar(.90)));
-        const finger=find(arm.side+'handmiddle1')??find(arm.side+'middle1')??find(arm.side+'handindex1');
-        if(finger){const wrist=arm.c.getPosition().clone();const intoPocket=hinata?wrist.clone().sub(right.clone().mulScalar(sign*.12)).sub(up.clone().mulScalar(.04)).sub(forward.clone().mulScalar(.045)):wrist.clone().sub(up.clone().mulScalar(.12)).sub(forward.clone().mulScalar(.055)).sub(right.clone().mulScalar(sign*.020));aim(arm.c,finger,intoPocket);}
+      const hipLeft=lower[0].hip?.getPosition(),hipRight=lower[1].hip?.getPosition();
+      const across=hipLeft&&hipRight?hipRight.clone().sub(hipLeft):right.clone();across.y=0;
+      if(across.lengthSq()<.00001)across.copy(right);across.normalize();
+      if(across.dot(right)<0)across.mulScalar(-1);
+      const both=((roll??0)*5)%1>.55;const singleSide=((roll??0)*50)%1>.5?1:0;
+      for(const [i,arm] of arms.entries()){
+        if(!arm.a||!arm.b||!arm.c)continue;
+        if(!both&&i!==singleSide){relax(arm,.02);continue;}
+        const sign=Math.sign(arm.a.getPosition().clone().sub(middle).dot(across))||signOf(arm.a);
+        const leg=lower[i],thigh=leg.hip?.getPosition().clone()??hip.clone().add(across.clone().mulScalar(sign*.105));
+        const down=leg.knee?leg.knee.getPosition().clone().sub(thigh).normalize():up.clone().mulScalar(-1);
+        // Wrist inside the top of the side pocket; palm follows the thigh down
+        // under the fabric. No forward offset that exposes all the fingers.
+        const pocket=thigh.clone().add(down.clone().mulScalar(.045)).add(across.clone().mulScalar(sign*.018));
+        solve(arm,pocket,forward.clone().mulScalar(-1).add(across.clone().mulScalar(sign*.10)));
+        // Correct small residuals caused by IK reach/clamps; intentional hand-
+        // garment overlap, without changing leg or vehicle collision handling.
+        const residual=pocket.distance(arm.c.getPosition());if(residual<.095)arm.c.setPosition(pocket);
+        const finger=find(arm.side+'handmiddle1')??find(arm.side+'middle1')??find(arm.side+'handindex1')??arm.c.children.find(n=>/middle|index|ring|finger/i.test(n.name))??arm.c.children[0];
+        if(finger){const wrist=arm.c.getPosition().clone();const direction=down.clone().mulScalar(.12).sub(across.clone().mulScalar(sign*.012));aim(arm.c,finger,wrist.add(direction));}
       }
     }else for(const [i,arm] of arms.entries())relax(arm,i===0?(reina&&pose===1?.065:.04):0);
     placeSafely(pose===2);
