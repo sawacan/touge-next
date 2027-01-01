@@ -65,26 +65,31 @@ export function rivalVehicleLights(model:pc.Entity,holder:pc.Entity,name:string,
    const src=mi.material,mesh=mi.mesh,positions:number[]=[],normals:number[]=[],uv0:number[]=[],uv1:number[]=[],indices:number[]=[];
    if(!mesh)continue;
    mesh.getPositions(positions);mesh.getNormals(normals);mesh.getUvs(0,uv0);mesh.getUvs(1,uv1);mesh.getIndices(indices);
-   const front:number[]=[],rear:number[]=[],centers=[new pc.Vec3(),new pc.Vec3()],counts=[0,0],seen=new Set<number>();
+   const front:number[]=[],projectors:number[]=[],rear:number[]=[],centers=[new pc.Vec3(),new pc.Vec3()],counts=[0,0],seen=new Set<number>();
    const transform=mi.node.getWorldTransform();
    for(let j=0;j+2<indices.length;j+=3){
     const a=indices[j],b=indices[j+1],c=indices[j+2],ids=[a,b,c];
     // Coordinates in the supplied GLB's unscaled mesh: +Z is nose, -Z is rear.
     if(!ids.every(v=>positions[v*3+2]>1.65&&positions[v*3+1]>.37)){rear.push(a,b,c);continue;}
-    front.push(a,b,c);
-    for(const v of ids)if(!seen.has(v)){seen.add(v);const p=inv.transformPoint(transform.transformPoint(new pc.Vec3(positions[v*3],positions[v*3+1],positions[v*3+2])));const side=p.x<0?0:1;centers[side].add(p);counts[side]++;}
+    // The separate round projector bowls are present in the original reflector mesh.
+    // Use their measured native vertex bounds, not a placed sphere or a guessed light offset.
+    const projector=ids.every(v=>{const x=Math.abs(positions[v*3]),y=positions[v*3+1],z=positions[v*3+2];return x>=.5525&&x<=.6354&&y>=.4043&&y<=.4876&&z>=1.9721&&z<=1.9984;});
+    (projector?projectors:front).push(a,b,c);
+    if(projector)for(const v of ids)if(!seen.has(v)){seen.add(v);const p=inv.transformPoint(transform.transformPoint(new pc.Vec3(positions[v*3],positions[v*3+1],positions[v*3+2])));const side=p.x<0?0:1;centers[side].add(p);counts[side]++;}
    }
    if(!front.length)continue;
    const app=pc.Application.getApplication();if(!app)continue;
    const makeMesh=(tris:number[])=>{const m=new pc.Mesh(app.graphicsDevice);m.setPositions(positions);if(normals.length)m.setNormals(normals);if(uv0.length)m.setUvs(0,uv0);if(uv1.length)m.setUvs(1,uv1);m.setIndices(tris);m.update(pc.PRIMITIVE_TRIANGLES);return m;};
-   const lit=src.clone();lit.name='SR14 actual headlamp reflector';lit.emissive=new pc.Color(.82,.88,.96);lit.emissiveMap=src.diffuseMap;lit.emissiveMapUv=src.diffuseMapUv;lit.emissiveMapTiling.copy(src.diffuseMapTiling);lit.emissiveMapOffset.copy(src.diffuseMapOffset);lit.emissiveIntensity=1.55;lit.update();
+   const lit=src.clone();lit.name='SR14 actual headlamp reflector';lit.emissive=new pc.Color(.82,.88,.96);lit.emissiveMap=src.diffuseMap;lit.emissiveMapUv=src.diffuseMapUv;lit.emissiveMapTiling.copy(src.diffuseMapTiling);lit.emissiveMapOffset.copy(src.diffuseMapOffset);lit.emissiveIntensity=2.10;lit.update();
    const lens=new pc.Entity('SR14 original reflector surfaces');mi.node.addChild(lens);
    const parts=[new pc.MeshInstance(makeMesh(front),lit,lens)];
+   const core=src.clone();core.name='SR14 actual round projector lens';core.emissive=new pc.Color(.88,.94,1);core.emissiveMap=null;core.emissiveIntensity=1.45;core.update();
+   if(projectors.length)parts.push(new pc.MeshInstance(makeMesh(projectors),core,lens));
    if(rear.length)parts.push(new pc.MeshInstance(makeMesh(rear),src,lens));
    lens.addComponent('render',{meshInstances:parts,castShadows:false,receiveShadows:r.receiveShadows});
    mi.visible=false;
    for(let side=0;side<2;side++)if(counts[side])lampCenters[side]=centers[side].mulScalar(1/counts[side]);
-   holder.once('destroy',()=>lit.destroy());
+   holder.once('destroy',()=>{lit.destroy();core.destroy();});
   }
  }else{
   for(const r of model.findComponents('render') as pc.RenderComponent[])for(const mi of r.meshInstances){
@@ -101,7 +106,9 @@ export function rivalVehicleLights(model:pc.Entity,holder:pc.Entity,name:string,
  }
  // Never place guessed projector spheres: no verified physical headlamp means no added light.
  if(beams)for(const p of lampCenters)if(p){
-  const light=new pc.Entity('Rival dipped headlight');holder.addChild(light);light.setLocalPosition(p.x,p.y,p.z+frontSign*.035);light.setLocalEulerAngles(frontSign<0?83:-83,0,0);light.addComponent('light',{type:'spot',color:new pc.Color(.86,.93,1),intensity:.52,range:12,innerConeAngle:14,outerConeAngle:29,castShadows:false});
+  const fitted=name==='SR14';
+  const light=new pc.Entity('Rival dipped headlight');holder.addChild(light);light.setLocalPosition(p.x,p.y,p.z+frontSign*(fitted?.10:.035));light.setLocalEulerAngles(frontSign<0?80:-80,0,0);light.addComponent('light',{type:'spot',color:new pc.Color(.90,.95,1),intensity:fitted?4.2:1.65,range:fitted?26:18,falloffMode:pc.LIGHTFALLOFF_LINEAR,innerConeAngle:16,outerConeAngle:31,castShadows:false});
+  if(fitted){const fill=new pc.Entity('SR14 near road low beam');holder.addChild(fill);fill.setLocalPosition(p.x,p.y,p.z+frontSign*.10);fill.setLocalEulerAngles(frontSign<0?65:-65,0,0);fill.addComponent('light',{type:'spot',color:new pc.Color(.90,.95,1),intensity:1.25,range:9,falloffMode:pc.LIGHTFALLOFF_LINEAR,innerConeAngle:19,outerConeAngle:38,castShadows:false});}
  }
  holder.once('destroy',()=>{for(const mat of cache.values())mat.destroy();});
 }
