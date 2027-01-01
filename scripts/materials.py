@@ -1,11 +1,15 @@
-import urllib.request,zipfile,io,pathlib
+import urllib.request,zipfile,io,pathlib,os,sys
 from concurrent.futures import ThreadPoolExecutor
 out=pathlib.Path('public/materials');out.mkdir(parents=True,exist_ok=True)
+# The game has a complete embedded PBR fallback; never stall a Pages release on the CDN.
+if os.environ.get('TOUGE_FETCH_MAPS')!='1':
+ print('Built-in PBR maps enabled; external downloads optional.')
+ sys.exit(0)
 # CC0 ambientCG, 1K maps, shared by garage and parking scenes.
 names=['Plaster001','RoofingTiles002','Asphalt001','Bark001','Rock014','Ground106','Planks001']
 def download(name):
  try:
-  data=urllib.request.urlopen('https://ambientcg.com/get?file='+name+'_1K-JPG.zip',timeout=70).read()
+  data=urllib.request.urlopen('https://ambientcg.com/get?file='+name+'_1K-JPG.zip',timeout=12).read()
   count=0
   with zipfile.ZipFile(io.BytesIO(data)) as z:
    for f in z.namelist():
