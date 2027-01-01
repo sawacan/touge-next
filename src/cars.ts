@@ -63,6 +63,7 @@ export function rivalVehicleLights(model:pc.Entity,holder:pc.Entity,name:string,
   for(const r of model.findComponents('render') as pc.RenderComponent[])for(const mi of [...r.meshInstances]){
    if(!/LBucket[_ :]*SetST[_ :]*Max/i.test(mi.node.name)||!(mi.material instanceof pc.StandardMaterial))continue;
    const src=mi.material,mesh=mi.mesh,positions:number[]=[],normals:number[]=[],uv0:number[]=[],uv1:number[]=[],indices:number[]=[];
+   if(!mesh)continue;
    mesh.getPositions(positions);mesh.getNormals(normals);mesh.getUvs(0,uv0);mesh.getUvs(1,uv1);mesh.getIndices(indices);
    const front:number[]=[],rear:number[]=[],centers=[new pc.Vec3(),new pc.Vec3()],counts=[0,0],seen=new Set<number>();
    const transform=mi.node.getWorldTransform();
