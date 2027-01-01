@@ -11,7 +11,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){document.getElementById('race-loading')?.remove();errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.4.152';
+const VERSION='0.4.153';
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
 let checking=false;
 async function checkUpdate(force=false){if(checking||document.documentElement.classList.contains('race-page')||new URLSearchParams(location.search).has('ta')||new URLSearchParams(location.search).has('physics'))return;checking=true;try{const res=await fetch('/touge-next/version.json?t='+Date.now(),{cache:'no-store'});if(!res.ok)throw new Error('version check');const data=await res.json();if(document.documentElement.classList.contains('race-page'))return;if(typeof data.version==='string'&&(newer(data.version,VERSION)||force)){if('caches' in window){for(const key of await caches.keys())if(key.startsWith('touge-next'))await caches.delete(key);}if(document.documentElement.classList.contains('race-page'))return;const u=new URL(location.href);u.searchParams.set('v',newer(data.version,VERSION)?data.version:VERSION);u.searchParams.set('_',String(Date.now()));location.replace(u.toString());}}catch(e){if(force)alert('更新確認に失敗しました');}finally{checking=false;}}
@@ -51,8 +51,26 @@ async function start(){
   }
   if(raceName){console.info('[TA] init',performance.timeOrigin);await race(app,camera,cars[raceName]?raceName:'RB33');await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));document.getElementById('race-loading')?.remove();return;}
   // Surface assets are shared and retained by the app; disposed parking materials never receive late callbacks.
-  const surfaceMaps=new Map<string,Promise<pc.Texture|null>>();
-  const surface=(id:string,items:pc.StandardMaterial[],repeat:number,tint:[number,number,number],alive=()=>true,bump=.43)=>{for(const [suffix,norm] of [['Color',false],['NormalGL',true]] as const){const key=id+'_'+suffix;let p=surfaceMaps.get(key);if(!p){p=new Promise(resolve=>app.assets.loadFromUrl(import.meta.env.BASE_URL+'materials/'+id+'_1K-JPG_'+suffix+'.jpg','texture',(err,asset)=>{if(err||!asset){resolve(null);return;}const t=asset.resource as pc.Texture;t.addressU=t.addressV=pc.ADDRESS_REPEAT;resolve(t);}));surfaceMaps.set(key,p);}void p.then(tex=>{if(!tex||!alive())return;for(const m of items){if(norm){m.normalMap=tex;m.normalMapTiling=new pc.Vec2(repeat,repeat);m.bumpiness=bump;}else{m.diffuseMap=tex;m.diffuseMapTiling=new pc.Vec2(repeat,repeat);m.diffuse=new pc.Color(...tint);}m.update();}});}};
+  const surfaceMaps=new Map<string,Promise<pc.Texture|null>>(),fallbackMaps=new Map<string,[pc.Texture,pc.Texture]>();
+  // Self-contained PBR fallback: seamless multiscale surface colour and height-derived tangent-space normals.
+  const builtInSurface=(id:string):[pc.Texture,pc.Texture]=>{const cached=fallbackMaps.get(id);if(cached)return cached;const N=256,H=new Float32Array(N*N),col=new Uint8Array(N*N*4),norm=new Uint8Array(N*N*4);
+    const hash=(x:number,y:number,k:number)=>{let n=Math.imul(x+93,374761393)^Math.imul(y+17,668265263)^Math.imul(k+11,1274126177);n=Math.imul(n^(n>>>13),1274126177);return ((n^(n>>>16))>>>0)/4294967295;};
+    const noise=(x:number,y:number,sx:number,sy:number,k:number)=>{const nx=N/sx,ny=N/sy,X=x/sx,Y=y/sy,ix=Math.floor(X),iy=Math.floor(Y),fx=X-ix,fy=Y-iy,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy),wrap=(n:number,m:number)=>(n%m+m)%m;const p=hash(wrap(ix,nx),wrap(iy,ny),k),q=hash(wrap(ix+1,nx),wrap(iy,ny),k),r=hash(wrap(ix,nx),wrap(iy+1,ny),k),t=hash(wrap(ix+1,nx),wrap(iy+1,ny),k);return (p+(q-p)*u)*(1-v)+(r+(t-r)*u)*v;};
+    const clamp=(v:number)=>Math.max(0,Math.min(255,v)),kind=id.toLowerCase();
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){const i=y*N+x,A=noise(x,y,64,64,1),B=noise(x,y,16,16,3),C=noise(x,y,4,4,7),D=hash(x,y,10);let r=85,g=85,b=85,h=0;
+      if(kind.includes('asphalt')){const gravel=Math.pow(D,9),aggregate=Math.pow(Math.max(0,C-.48)*1.8,1.4),v=50+A*15+B*13+D*22+gravel*35;[r,g,b]=[v,v*.99,v*.97];h=.15*C+.08*D+.16*aggregate+.02*A;}
+      else if(kind.includes('bark')){const w=x+8*Math.sin(y/N*6.283)+noise(x,y,64,64,8)*5;const stripe=noise(w,y,4,64,12),line=noise(w,y,2,128,13),split=Math.pow(1-Math.abs(stripe-.48)*2,8)*.40;const v=51+stripe*52+B*28+D*13-split*75;[r,g,b]=[v*1.14,v*.87,v*.61];h=.51*stripe+.23*line+.05*C-split;}
+      else if(kind.includes('planks')){const w=x+8*Math.sin(y/N*6.283)+5*Math.sin(y/N*12.566+x/N*6.283),grain=noise(w,y,2,64,9),knot=Math.sin(w*.27+A*6+B*2),v=91+grain*39+knot*8+A*20+C*9;[r,g,b]=[v*1.12,v*.86,v*.58];h=.25*grain+.06*knot+.10*C;}
+      else if(kind.includes('rock')){const ridge=Math.abs(Math.sin((x+y*.72)*Math.PI/32+A*6+B*3)),fracture=Math.pow(Math.max(0,1-ridge*3.7),3),moss=Math.max(0,(A*.65+B*.35-.55)*2);const v=82+A*33+B*37+C*24+D*9-fracture*36;[r,g,b]=[v*(1-moss*.19),v*(1+moss*.08),v*(.94-moss*.29)];h=.35*A+.46*B+.21*C-.23*fracture;}
+      else if(kind.includes('ground')){const pebble=Math.max(0,(C*.7+D*.3-.60)*2),leaf=Math.max(0,(noise(x,y,8,4,14)-.62)*2.1),moss=Math.max(0,(A*.6+B*.4-.48)*1.7),v=57+A*27+B*29+C*18+pebble*28;[r,g,b]=[v*(1.12-moss*.24)+leaf*23,v*(.91+moss*.26)+leaf*12,v*(.63-moss*.12)];h=.16*A+.31*B+.22*C+.13*pebble+.06*leaf;}
+      else if(kind.includes('roof')){const ridges=Math.pow(Math.abs(Math.sin(x/N*Math.PI*12)),1.8),seam=(y%32)<3?1:0,v=53+A*13+B*20+C*7+ridges*14-seam*19;[r,g,b]=[v*.92,v*.96,v];h=.28*ridges+.07*B-.15*seam;}
+      else{const pit=Math.pow(1-D,10),efflo=Math.max(0,A+B-1.03)*28,v=116+A*28+B*19+C*11+D*12+efflo-pit*35;[r,g,b]=[v,v*.98,v*.94];h=.12*B+.09*C-.12*pit+.02*D;}
+      H[i]=h;col.set([clamp(r),clamp(g),clamp(b),255],i*4);}
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){const f=(X:number,Y:number)=>H[((Y+N)%N)*N+(X+N)%N],dx=(f(x-1,y)-f(x+1,y))*2.0,dy=(f(x,y-1)-f(x,y+1))*2.0,l=Math.hypot(dx,dy,1);norm.set([128+dx/l*127,128+dy/l*127,128+127/l,255],(y*N+x)*4);}
+    const make=(data:Uint8Array)=>{const t=new pc.Texture(app.graphicsDevice,{width:N,height:N,format:pc.PIXELFORMAT_RGBA8,mipmaps:true,addressU:pc.ADDRESS_REPEAT,addressV:pc.ADDRESS_REPEAT});(t.lock() as Uint8Array).set(data);t.unlock();return t;};const pair:[pc.Texture,pc.Texture]=[make(col),make(norm)];fallbackMaps.set(id,pair);return pair;
+  };
+  const surface=(id:string,items:pc.StandardMaterial[],repeat:number,tint:[number,number,number],alive=()=>true,bump=.43)=>{const local=builtInSurface(id);const assign=(tex:pc.Texture,norm:boolean)=>{if(!alive())return;for(const m of items){if(norm){m.normalMap=tex;m.normalMapTiling=new pc.Vec2(repeat,repeat);m.bumpiness=bump;}else{m.diffuseMap=tex;m.diffuseMapTiling=new pc.Vec2(repeat,repeat);m.diffuse=new pc.Color(...tint);}m.update();}};assign(local[0],false);assign(local[1],true);
+    for(const [suffix,norm] of [['Color',false],['NormalGL',true]] as const){const key=id+'_'+suffix;let p=surfaceMaps.get(key);if(!p){p=new Promise(resolve=>app.assets.loadFromUrl(import.meta.env.BASE_URL+'materials/'+id+'_1K-JPG_'+suffix+'.jpg','texture',(err,asset)=>{if(err||!asset){resolve(null);return;}const t=asset.resource as pc.Texture;t.addressU=t.addressV=pc.ADDRESS_REPEAT;resolve(t);}));surfaceMaps.set(key,p);}void p.then(t=>{if(t)assign(t,norm);});}};
   box('garage-floor',[0,-.18,0],[14,.3,13],floor);
   if(!physicsTest)surface('Asphalt001',[floor],5,[.85,.84,.83],()=>true,.32);
   if(physicsTest){
@@ -117,7 +135,7 @@ async function start(){
       app.assets.loadFromUrl(import.meta.env.BASE_URL+'materials/'+id+'_1K-JPG_'+suffix+'.jpg','texture',(err,asset)=>{if(err||!asset)return;const tex=asset.resource as pc.Texture;tex.addressU=tex.addressV=pc.ADDRESS_REPEAT;for(const mat of materials){if(normal){mat.normalMap=tex;mat.normalMapTiling=new pc.Vec2(repeat,repeat);mat.bumpiness=.25;}else{mat.diffuseMap=tex;mat.diffuseMapTiling=new pc.Vec2(repeat,repeat);}mat.update();}});
     }
   }
-  materialMaps('Plaster001',facades,3);materialMaps('RoofingTiles002',[tile],3);materialMaps('Asphalt001',[roadMat,pavement],12);
+  surface('Plaster001',facades,3,[.83,.82,.80],()=>true,.25);surface('RoofingTiles002',[tile],3,[.75,.75,.75],()=>true,.30);surface('Asphalt001',[roadMat,pavement],12,[.77,.76,.75],()=>true,.32);
   function house(x:number,z:number,w:number,d:number,h:number,i:number){
     const before=new Set(app.root.children);const facade=facades[i%3];
     box('foundation',[x,.18,z],[w+.15,.36,d+.15],concrete);
