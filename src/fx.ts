@@ -10,7 +10,7 @@ function configureFrame(frame:pc.CameraFrame,night:boolean,parking:boolean,quali
  frame.rendering.toneMapping=pc.TONEMAP_ACES;
  frame.rendering.renderTargetScale=quality?.88:.82;
  frame.rendering.samples=1;
- frame.bloom.intensity=night?(parking?.12:.075):.055;
+ frame.bloom.intensity=night?(parking?.15:.075):.055;
  frame.ssao.type=quality?pc.SSAOTYPE_LIGHTING:pc.SSAOTYPE_NONE;
  frame.ssao.intensity=parking?.40:.36;
  frame.ssao.radius=parking?18:13;
@@ -19,8 +19,8 @@ function configureFrame(frame:pc.CameraFrame,night:boolean,parking:boolean,quali
  frame.ssao.scale=.5;
  frame.ssao.blurEnabled=true;
  frame.grading.enabled=true;
- frame.grading.brightness=night?1.13:1.02;
- frame.grading.contrast=night?.96:1.04;
+ frame.grading.brightness=night?(parking?.99:1.13):1.02;
+ frame.grading.contrast=night?(parking?1.10:.96):1.04;
  frame.grading.saturation=night?.83:.88;
  frame.grading.tint=new pc.Color(night?.98:1,1,night?1:.98);
  frame.dof.enabled=false;
@@ -34,23 +34,23 @@ export function cinematic(app:pc.Application,camera:pc.Entity,_race:boolean){
  }catch(e){console.warn('Cinematic profile fallback',e);}
 }
 // A low-energy HDR environment supplies actual night reflections without the old daylight sky.
-const nightAtlases=new WeakMap<pc.Application,pc.Texture>();
-function parkingNightAtlas(app:pc.Application){
- const cached=nightAtlases.get(app);if(cached)return cached;
+const nightAtlases=new WeakMap<pc.Application,pc.Texture>(),darkAtlases=new WeakMap<pc.Application,pc.Texture>();
+function parkingNightAtlas(app:pc.Application,dark=false){
+ const cache=dark?darkAtlases:nightAtlases;const cached=cache.get(app);if(cached)return cached;
  const w=128,h=64,tex=new pc.Texture(app.graphicsDevice,{width:w,height:h,format:pc.PIXELFORMAT_RGBA32F,mipmaps:false});
  const p=tex.lock() as Float32Array;
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
   const lat=(.5-(y+.5)/h)*Math.PI,lon=((x+.5)/w-.5)*Math.PI*2,sy=Math.sin(lat),sx=Math.cos(lat)*Math.cos(lon),sz=Math.cos(lat)*Math.sin(lon);
   const warm=Math.pow(Math.max(0,sx*.5+sy*.65+sz*.57),100)*1.4+Math.pow(Math.max(0,-sx*.69+sy*.61-sz*.38),140)*.8;
   const blue=Math.pow(Math.max(0,-sx*.35+sy*.80+sz*.48),45)*.055;
-  const sky=Math.max(0,sy)*.032,ground=sy<0?.017:.024,i=(y*w+x)*4;
+  const sky=Math.max(0,sy)*(dark?.007:.032),ground=sy<0?(dark?.0025:.017):(dark?.0045:.024),i=(y*w+x)*4;
   p[i]=ground+sky*.60+warm; p[i+1]=ground+sky*.85+warm*.69; p[i+2]=ground+sky*1.4+blue+warm*.38;p[i+3]=1;
  }
- tex.unlock();const source=pc.EnvLighting.generateLightingSource(tex);const atlas=pc.EnvLighting.generateAtlas(source);source.destroy();tex.destroy();nightAtlases.set(app,atlas);return atlas;
+ tex.unlock();const source=pc.EnvLighting.generateLightingSource(tex);const atlas=pc.EnvLighting.generateAtlas(source);source.destroy();tex.destroy();cache.set(app,atlas);return atlas;
 }
 export function parkingEffects(app:pc.Application,camera:pc.Entity,night:boolean){
  const prior=frames.get(camera);const quality=cinematicEnabled();let frame:pc.CameraFrame|undefined=prior;let focused=false;
- if(quality&&night){try{app.scene.envAtlas=parkingNightAtlas(app);}catch(e){console.warn('Night reflection fallback',e);}}
+ if(quality&&night){try{app.scene.envAtlas=parkingNightAtlas(app,true);}catch(e){console.warn('Night reflection fallback',e);}}
  try{if(!frame){frame=new pc.CameraFrame(app,camera.camera!);frames.set(camera,frame);}configureFrame(frame,night,true,quality);}
  catch(e){console.warn('Parking postprocessing fallback',e);if(!prior&&frame){try{frame.destroy();}catch{}frames.delete(camera);frame=undefined;}}
  return {focus:(close:boolean,distance:number)=>{if(!frame||!quality||focused===close)return;focused=close;try{frame.dof.enabled=close;frame.dof.focusDistance=distance;frame.dof.focusRange=5;frame.dof.blurRadius=3.5;frame.dof.blurRings=3;frame.dof.blurRingPoints=4;frame.dof.highQuality=false;frame.dof.nearBlur=false;frame.update();}catch(e){console.warn('Lens fallback',e);}},
