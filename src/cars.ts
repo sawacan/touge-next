@@ -41,12 +41,39 @@ export function toonShade(m:pc.StandardMaterial){if(localStorage.getItem('next-f
 export function realisticPaint(e:pc.Entity){if((localStorage.getItem('next-fx')??'on')!=='on')return;const cache=new Map<string,pc.StandardMaterial>();for(const r of e.findComponents('render') as pc.RenderComponent[])for(const mi of r.meshInstances){const src=mi.material;if(!(src instanceof pc.StandardMaterial))continue;const label=src.name+' '+mi.node.name;const kind=/lamp|light|lens|indicator|interior/i.test(label)?'':/tire|tyre|rubber/i.test(label)?'rubber':/glass|window|windscreen|windshield/i.test(label)?'glass':/paint|car.?body|body.?color|bodywork/i.test(label)&&!/trim|wheel|rim|chrome|carbon/i.test(label)?'paint':/chrome|rim|alloy|metal|exhaust/i.test(label)?'metal':/plastic|trim|bumper|grille/i.test(label)?'trim':'';if(!kind)continue;const key=src.id+':'+kind;let m=cache.get(key);if(!m){m=src.clone();m.name=src.name;if(kind==='paint'){m.useMetalness=true;m.metalness=Math.max(.12,Math.min(.45,m.metalness));m.gloss=.78;m.clearCoat=1;m.clearCoatGloss=.94;m.reflectivity=1;}else if(kind==='glass'){m.gloss=.94;m.clearCoat=.25;m.clearCoatGloss=.96;m.reflectivity=.85;}else if(kind==='metal'){m.useMetalness=true;m.metalness=.85;m.gloss=.72;m.reflectivity=.85;}else if(kind==='trim'){m.useMetalness=false;m.metalness=0;m.gloss=.28;m.clearCoat=0;m.reflectivity=.3;}else{m.useMetalness=false;m.metalness=0;m.gloss=.14;m.clearCoat=0;m.reflectivity=.15;}for(const t of [m.diffuseMap,m.normalMap,m.glossMap,m.metalnessMap,m.aoMap])if(t)t.anisotropy=4;m.update();cache.set(key,m);}mi.material=m;}}
 
 /** Personal rival livery only: white silver metallic, with the original panel normals preserved. */
-export function irohaRivalPaint(model:pc.Entity){
+export function irohaRivalPaint(model:pc.Entity,frontSign=-1){
+ const holder=model.parent?.parent;const inv=holder?.getWorldTransform().clone().invert();
  const cache=new Map<pc.Material,pc.StandardMaterial>();
  for(const r of model.findComponents('render') as pc.RenderComponent[])for(const mi of r.meshInstances){
   const src=mi.material;if(!(src instanceof pc.StandardMaterial))continue;
   const label=src.name+' '+mi.node.name;
-  if(!/M_CarPaint(?:Normal)?_Max|paint|car.?body|body.?color|bodywork/i.test(label)||/glass|window|trim|rubber|light|lamp|lens|wheel|rim|tire|interior|chrome|carbon/i.test(label))continue;
+  const painted=/M_CarPaint(?:Normal)?_Max|paint|car.?body|body.?color|bodywork/i.test(label),attachment=/mirror|canard|dive.?plane|front.?splitter|bumper.?fin|aero.?fin/i.test(label),rgb=src.diffuse,green=rgb.g>.14&&rgb.g>rgb.r*1.17&&rgb.g>rgb.b*1.23;const p=inv?.transformPoint(mi.aabb.center),h=mi.aabb.halfExtents;const mirrorShell=!!p&&Math.abs(p.x)>.76&&p.y-(frontSign>0?-.51:0)>.72&&p.y-(frontSign>0?-.51:0)<1.24&&Math.abs(p.z)<1.15&&h.x<.25&&h.y<.22&&h.z<.34;const canard=!!p&&p.z*frontSign>1.52&&Math.abs(p.x)>.63&&p.y-(frontSign>0?-.51:0)>.05&&p.y-(frontSign>0?-.51:0)<.49&&h.x<.40&&h.y<.28&&h.z<.65;const smallAero=!!src.diffuseMap&&(mirrorShell||canard);const protectedSurface=/glass|window|windscreen|windshield|rubber|light|lamp|lens|wheel|rim|tire|tyre|interior|chrome|reflector/i.test(label);if(protectedSurface||!(painted||attachment||green||smallAero))continue;if(!attachment&&!green&&!smallAero&&/trim|carbon/i.test(label))continue;
   let mat=cache.get(src);if(!mat){mat=src.clone();mat.name='Iroha White Silver Metallic';mat.diffuse=new pc.Color(.83,.86,.91);mat.diffuseMap=null;mat.diffuseVertexColor=false;mat.useMetalness=true;mat.metalness=.62;mat.metalnessMap=null;mat.gloss=.82;mat.glossMap=null;mat.clearCoat=.68;mat.clearCoatGloss=.88;mat.reflectivity=.82;mat.emissive=new pc.Color(0,0,0);mat.emissiveMap=null;mat.emissiveIntensity=0;mat.update();cache.set(src,mat);}mi.material=mat;
  }
+}
+
+/** Switch on real lamp materials for a parked rival; beams are optional. */
+export function rivalVehicleLights(model:pc.Entity,holder:pc.Entity,name:string,night:boolean,frontSign=-1,beams=false){
+ if(!night)return;const spec=cars[name];if(!spec)return;
+ const inv=holder.getWorldTransform().clone().invert(),found=[false,false],lampCenters:(pc.Vec3|null)[]=[null,null];
+ const cache=new Map<pc.Material,pc.StandardMaterial>();
+ for(const r of model.findComponents('render') as pc.RenderComponent[])for(const mi of r.meshInstances){
+  const src=mi.material;if(!(src instanceof pc.StandardMaterial))continue;
+  const label=src.name+' '+mi.node.name,p=inv.transformPoint(mi.aabb.center),h=mi.aabb.halfExtents;
+  const ride=frontSign>0?-.51:0;const front=p.z*frontSign>spec.length*.30&&p.y-ride>.13&&p.y-ride<1.05&&Math.abs(p.x)>.23;
+  const named=/head.?light|head.?lamp|lamp|light|lens|bulb|emiss|reflector/i.test(label);
+  const compact=h.x<.50&&h.y<.24&&h.z<.40&&h.x>.022&&h.y>.014;
+  const excluded=/tail|rear|brake|reverse|indicator|turn.?signal|fog|housing|trim|black|chrome|grill|grille|paint|rubber/i.test(label);
+  if(!front||excluded||!compact||!(named||/glass/i.test(label)))continue;
+  const side=p.x<0?0:1;found[side]=true;if(!lampCenters[side]||p.z*frontSign>lampCenters[side]!.z*frontSign)lampCenters[side]=p.clone();
+  let mat=cache.get(src);if(!mat){mat=src.clone();mat.name='Night lit headlight '+src.name;mat.emissive=new pc.Color(.84,.92,1);mat.emissiveMap=null;mat.emissiveIntensity=named?1.25:.65;mat.update();cache.set(src,mat);}mi.material=mat;
+ }
+ // Some imported cars use a single combined dark lens material. Place a tiny projector lens within
+ // each headlamp assembly only when no suitable separate emitter mesh was found.
+ const lampMat=new pc.StandardMaterial();lampMat.diffuse=new pc.Color(.76,.84,.94);lampMat.emissive=new pc.Color(.84,.93,1);lampMat.emissiveIntensity=1.45;lampMat.gloss=.64;lampMat.update();
+ for(let i=0;i<2;i++){const side=i===0?-1:1;const p=lampCenters[i]??new pc.Vec3(side*spec.width*.366,(name==='SR14'?.58:.62)+(frontSign>0?-.51:0),frontSign*(spec.length*.5-.23));
+  if(!found[i]){const lens=new pc.Entity('Headlight projector');holder.addChild(lens);lens.setLocalPosition(p.x,p.y,p.z);lens.setLocalScale(name==='SR14'?.125:.11,name==='SR14'?.052:.07,.028);lens.addComponent('render',{type:'sphere',material:lampMat,castShadows:false,receiveShadows:false});}
+  if(beams){const light=new pc.Entity('Rival dipped headlight');holder.addChild(light);light.setLocalPosition(p.x,p.y,p.z+frontSign*.12);light.setLocalEulerAngles(frontSign<0?83:-83,0,0);light.addComponent('light',{type:'spot',color:new pc.Color(.86,.93,1),intensity:.52,range:12,innerConeAngle:14,outerConeAngle:29,castShadows:false});}
+ }
+ holder.once('destroy',()=>lampMat.destroy());
 }
