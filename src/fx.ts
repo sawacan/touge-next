@@ -10,7 +10,7 @@ function configureFrame(frame:pc.CameraFrame,night:boolean,parking:boolean,quali
  frame.rendering.toneMapping=pc.TONEMAP_ACES;
  frame.rendering.renderTargetScale=quality?.88:.82;
  frame.rendering.samples=1;
- frame.bloom.intensity=night?(parking?.15:.075):.055;
+ frame.bloom.intensity=night?(parking?.024:.035):.045;
  frame.ssao.type=quality?pc.SSAOTYPE_LIGHTING:pc.SSAOTYPE_NONE;
  frame.ssao.intensity=parking?.40:.36;
  frame.ssao.radius=parking?18:13;
@@ -19,8 +19,8 @@ function configureFrame(frame:pc.CameraFrame,night:boolean,parking:boolean,quali
  frame.ssao.scale=.5;
  frame.ssao.blurEnabled=true;
  frame.grading.enabled=true;
- frame.grading.brightness=night?(parking?.99:1.13):1.02;
- frame.grading.contrast=night?(parking?1.10:.96):1.04;
+ frame.grading.brightness=night?(parking?1.02:1.00):1.02;
+ frame.grading.contrast=night?(parking?1.00:.96):1.04;
  frame.grading.saturation=night?.83:.88;
  frame.grading.tint=new pc.Color(night?.98:1,1,night?1:.98);
  frame.dof.enabled=false;
@@ -55,7 +55,7 @@ export function parkingEffects(app:pc.Application,camera:pc.Entity,night:boolean
  if(quality&&night){try{app.scene.envAtlas=parkingNightAtlas(app,true);}catch(e){console.warn('Night reflection fallback',e);}}
  try{if(!frame){frame=new pc.CameraFrame(app,camera.camera!);frames.set(camera,frame);}configureFrame(frame,night,true,quality);}
  catch(e){console.warn('Parking postprocessing fallback',e);if(!prior&&frame){try{frame.destroy();}catch{}frames.delete(camera);frame=undefined;}}
- return {focus:(close:boolean,distance:number)=>{if(!frame||!quality||focused===close)return;focused=close;try{frame.dof.enabled=close;frame.dof.focusDistance=distance;frame.dof.focusRange=5;frame.dof.blurRadius=3.5;frame.dof.blurRings=3;frame.dof.blurRingPoints=4;frame.dof.highQuality=false;frame.dof.nearBlur=false;frame.update();}catch(e){console.warn('Lens fallback',e);}},
+ return {focus:(close:boolean,distance:number)=>{if(!frame||!quality||focused===close)return;focused=close;try{frame.dof.enabled=close;frame.dof.focusDistance=distance;frame.dof.focusRange=6;frame.dof.blurRadius=2.4;frame.dof.blurRings=3;frame.dof.blurRingPoints=4;frame.dof.highQuality=false;frame.dof.nearBlur=false;frame.update();}catch(e){console.warn('Lens fallback',e);}},
  restore:()=>{if(!frame)return;try{if(prior){configureFrame(prior,true,false,true);}else{frame.destroy();frames.delete(camera);}}catch(e){console.warn('Parking profile release',e);}}};
 }
 export function headlights(car:pc.Entity,is33:boolean,night=false,length=4.5){
