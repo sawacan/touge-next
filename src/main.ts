@@ -11,7 +11,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){document.getElementById('race-loading')?.remove();errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.4.164';
+const VERSION='0.4.165';
 // An explicit render query can open the requested inspection mode without changing the default on ordinary visits.
 try{const u=new URL(location.href),mode=u.searchParams.get('render');if(mode==='normal'||mode==='cinematic'){localStorage.setItem('next-render-mode',mode);u.searchParams.delete('render');history.replaceState(null,'',u.href);}}catch{}
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
@@ -302,8 +302,30 @@ async function start(){
       let bend=pole.clone().sub(dir.clone().mulScalar(pole.dot(dir)));if(bend.lengthSq()<.00001)bend=new pc.Vec3().cross(dir,right);bend.normalize();
       const elbow=start.clone().add(dir.clone().mulScalar(along)).add(bend.mulScalar(Math.sqrt(Math.max(0,l1*l1-along*along))));const wrist=start.clone().add(dir.mulScalar(d));aim(a,b,elbow);aim(b,c,wrist);
     };
-    // Lean the upper body toward the car while both feet stay planted.
-    if(pose===2){turn('spine',new pc.Vec3(0,0,1),9);turn('spine1',new pc.Vec3(0,0,1),5);turn('head',new pc.Vec3(0,0,1),-6);}
+    // For the leaning pose, fit the outside of the pelvis to the actual painted
+    // side panel. Sample triangle intersections at waist/upper-thigh height,
+    // not the complete car AABB (which may include mirrors or a wide wing).
+    if(pose===2){
+      const hips=find('hips'),lh=find('leftupleg')??find('leftthigh'),rh=find('rightupleg')??find('rightthigh');
+      const hp=hips?.getPosition().clone()??personHolder.getPosition().clone().add(new pc.Vec3(0,.83,0));
+      const nearHipX=lh&&rh?Math.min(lh.getPosition().x,rh.getPosition().x):hp.x-.10;
+      const thighRadius=lh&&rh?pc.math.clamp(lh.getPosition().distance(rh.getPosition())*.35,.050,.077):.064;
+      const probes=[[-.07,0],[-.13,0],[-.07,-.055],[-.07,.055],[-.17,0]], cy=hp.y,cz=hp.z;
+      let surfaceX=-Infinity,nearest=Infinity,nearestX=origin.x+edge-.08;
+      const isPanel=(mi:pc.MeshInstance)=>/car.?paint|body.?paint|car.?body|bodywork/i.test(mi.node.name+' '+mi.material?.name)&&!/glass|mirror|wing|spoiler|wheel|tire|trim|light|lamp/i.test(mi.node.name);
+      for(const r of carModel.findComponents('render') as pc.RenderComponent[])for(const mi of r.meshInstances){
+        if(!mi.mesh||!isPanel(mi))continue;const vertices:number[]=[],indices:number[]=[];mi.mesh.getPositions(vertices);mi.mesh.getIndices(indices);const wt=mi.node.getWorldTransform();
+        const points:pc.Vec3[]=[];for(let k=0;k+2<vertices.length;k+=3){const p=wt.transformPoint(new pc.Vec3(vertices[k],vertices[k+1],vertices[k+2]));points.push(p);if(p.x>origin.x+.40&&Math.abs(p.z-cz)<.23&&Math.abs(p.y-(cy-.09))<.22){const dist=Math.hypot(p.y-(cy-.09),p.z-cz);if(dist<nearest){nearest=dist;nearestX=p.x;}}}
+        for(let k=0;k+2<indices.length;k+=3){const a=points[indices[k]],b=points[indices[k+1]],c=points[indices[k+2]];if(!a||!b||!c||Math.max(a.x,b.x,c.x)<origin.x+.40||Math.max(a.y,b.y,c.y)<cy-.20||Math.min(a.y,b.y,c.y)>cy-.03||Math.max(a.z,b.z,c.z)<cz-.07||Math.min(a.z,b.z,c.z)>cz+.07)continue;
+          const ay=b.y-a.y,az=b.z-a.z,by=c.y-a.y,bz=c.z-a.z,det=ay*bz-az*by;if(Math.abs(det)<1e-8)continue;
+          for(const [dy,dz] of probes){const py=cy+dy-a.y,pz=cz+dz-a.z,u=(py*bz-pz*by)/det,v=(ay*pz-az*py)/det;if(u>=-.001&&v>=-.001&&u+v<=1.001){const x=a.x+u*(b.x-a.x)+v*(c.x-a.x);if(x>origin.x+.40)surfaceX=Math.max(surfaceX,x);}}
+        }
+      }
+      if(!Number.isFinite(surfaceX))surfaceX=nearestX;
+      // Approximate the clothed hip radius, leaving a small safety gap against clipping.
+      const dx=pc.math.clamp(surfaceX+thighRadius+.018-nearHipX,-.40,.04),p=personHolder.getLocalPosition().clone();personHolder.setLocalPosition(p.x+dx,p.y,p.z);
+      turn('spine',new pc.Vec3(0,0,1),8);turn('spine1',new pc.Vec3(0,0,1),3);turn('head',new pc.Vec3(0,0,1),-5);
+    }
     else if(pose===0){turn('spine',forward,2);turn('head',up,-8);}
     else if(pose===3){turn('spine',forward,-4);turn('head',up,12);}
     const left=arms[0].a,rightArm=arms[1].a;
