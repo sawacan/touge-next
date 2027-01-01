@@ -55,25 +55,52 @@ export function irohaRivalPaint(model:pc.Entity,frontSign=-1){
 /** Switch on real lamp materials for a parked rival; beams are optional. */
 export function rivalVehicleLights(model:pc.Entity,holder:pc.Entity,name:string,night:boolean,frontSign=-1,beams=false){
  if(!night)return;const spec=cars[name];if(!spec)return;
- const inv=holder.getWorldTransform().clone().invert(),found=[false,false],lampCenters:(pc.Vec3|null)[]=[null,null];
+ const inv=holder.getWorldTransform().clone().invert(),lampCenters:(pc.Vec3|null)[]=[null,null];
  const cache=new Map<pc.Material,pc.StandardMaterial>();
- for(const r of model.findComponents('render') as pc.RenderComponent[])for(const mi of r.meshInstances){
-  const src=mi.material;if(!(src instanceof pc.StandardMaterial))continue;
-  const label=src.name+' '+mi.node.name,p=inv.transformPoint(mi.aabb.center),h=mi.aabb.halfExtents;
-  const ride=frontSign>0?-.51:0;const front=p.z*frontSign>spec.length*.30&&p.y-ride>.13&&p.y-ride<1.05&&Math.abs(p.x)>.23;
-  const named=/head.?light|head.?lamp|lamp|light|lens|bulb|emiss|reflector/i.test(label);
-  const compact=h.x<.50&&h.y<.24&&h.z<.40&&h.x>.022&&h.y>.014;
-  const excluded=/tail|rear|brake|reverse|indicator|turn.?signal|fog|housing|trim|black|chrome|grill|grille|paint|rubber/i.test(label);
-  if(!front||excluded||!compact||!(named||/glass/i.test(label)))continue;
-  const side=p.x<0?0:1;found[side]=true;if(!lampCenters[side]||p.z*frontSign>lampCenters[side]!.z*frontSign)lampCenters[side]=p.clone();
-  let mat=cache.get(src);if(!mat){mat=src.clone();mat.name='Night lit headlight '+src.name;mat.emissive=new pc.Color(.84,.92,1);mat.emissiveMap=null;mat.emissiveIntensity=named?1.25:.65;mat.update();cache.set(src,mat);}mi.material=mat;
+ // SR14's supplied GLB has both main headlamp reflectors in M_LBucket_SetST_Max,
+ // plus a small rear plate-light surface in the same primitive. Only use the front triangles.
+ if(name==='SR14'){
+  for(const r of model.findComponents('render') as pc.RenderComponent[])for(const mi of [...r.meshInstances]){
+   if(!/LBucket[_ :]*SetST[_ :]*Max/i.test(mi.node.name)||!(mi.material instanceof pc.StandardMaterial))continue;
+   const src=mi.material,mesh=mi.mesh,positions:number[]=[],normals:number[]=[],uv0:number[]=[],uv1:number[]=[],indices:number[]=[];
+   mesh.getPositions(positions);mesh.getNormals(normals);mesh.getUvs(0,uv0);mesh.getUvs(1,uv1);mesh.getIndices(indices);
+   const front:number[]=[],rear:number[]=[],centers=[new pc.Vec3(),new pc.Vec3()],counts=[0,0],seen=new Set<number>();
+   const transform=mi.node.getWorldTransform();
+   for(let j=0;j+2<indices.length;j+=3){
+    const a=indices[j],b=indices[j+1],c=indices[j+2],ids=[a,b,c];
+    // Coordinates in the supplied GLB's unscaled mesh: +Z is nose, -Z is rear.
+    if(!ids.every(v=>positions[v*3+2]>1.65&&positions[v*3+1]>.37)){rear.push(a,b,c);continue;}
+    front.push(a,b,c);
+    for(const v of ids)if(!seen.has(v)){seen.add(v);const p=inv.transformPoint(transform.transformPoint(new pc.Vec3(positions[v*3],positions[v*3+1],positions[v*3+2])));const side=p.x<0?0:1;centers[side].add(p);counts[side]++;}
+   }
+   if(!front.length)continue;
+   const app=pc.Application.getApplication();if(!app)continue;
+   const makeMesh=(tris:number[])=>{const m=new pc.Mesh(app.graphicsDevice);m.setPositions(positions);if(normals.length)m.setNormals(normals);if(uv0.length)m.setUvs(0,uv0);if(uv1.length)m.setUvs(1,uv1);m.setIndices(tris);m.update(pc.PRIMITIVE_TRIANGLES);return m;};
+   const lit=src.clone();lit.name='SR14 actual headlamp reflector';lit.emissive=new pc.Color(.82,.88,.96);lit.emissiveMap=src.diffuseMap;lit.emissiveMapUv=src.diffuseMapUv;lit.emissiveMapTiling.copy(src.diffuseMapTiling);lit.emissiveMapOffset.copy(src.diffuseMapOffset);lit.emissiveIntensity=1.55;lit.update();
+   const lens=new pc.Entity('SR14 original reflector surfaces');mi.node.addChild(lens);
+   const parts=[new pc.MeshInstance(makeMesh(front),lit,lens)];
+   if(rear.length)parts.push(new pc.MeshInstance(makeMesh(rear),src,lens));
+   lens.addComponent('render',{meshInstances:parts,castShadows:false,receiveShadows:r.receiveShadows});
+   mi.visible=false;
+   for(let side=0;side<2;side++)if(counts[side])lampCenters[side]=centers[side].mulScalar(1/counts[side]);
+   holder.once('destroy',()=>lit.destroy());
+  }
+ }else{
+  for(const r of model.findComponents('render') as pc.RenderComponent[])for(const mi of r.meshInstances){
+   const src=mi.material;if(!(src instanceof pc.StandardMaterial))continue;
+   const label=src.name+' '+mi.node.name,p=inv.transformPoint(mi.aabb.center),h=mi.aabb.halfExtents;
+   const ride=frontSign>0?-.51:0;const front=p.z*frontSign>spec.length*.30&&p.y-ride>.13&&p.y-ride<1.05&&Math.abs(p.x)>.23;
+   const named=/head.?light|head.?lamp|lamp|light|lens|bulb|emiss|reflector/i.test(label);
+   const compact=h.x<.50&&h.y<.24&&h.z<.40&&h.x>.022&&h.y>.014;
+   const excluded=/tail|rear|brake|reverse|indicator|turn.?signal|fog|housing|trim|black|chrome|grill|grille|paint|rubber/i.test(label);
+   if(!front||excluded||!compact||!(named||/glass/i.test(label)))continue;
+   const side=p.x<0?0:1;if(!lampCenters[side]||p.z*frontSign>lampCenters[side]!.z*frontSign)lampCenters[side]=p.clone();
+   let mat=cache.get(src);if(!mat){mat=src.clone();mat.name='Night lit headlight '+src.name;mat.emissive=new pc.Color(.84,.92,1);mat.emissiveMap=null;mat.emissiveIntensity=named?1.25:.65;mat.update();cache.set(src,mat);}mi.material=mat;
+  }
  }
- // Some imported cars use a single combined dark lens material. Place a tiny projector lens within
- // each headlamp assembly only when no suitable separate emitter mesh was found.
- const lampMat=new pc.StandardMaterial();lampMat.diffuse=new pc.Color(.76,.84,.94);lampMat.emissive=new pc.Color(.84,.93,1);lampMat.emissiveIntensity=1.45;lampMat.gloss=.64;lampMat.update();
- for(let i=0;i<2;i++){const side=i===0?-1:1;const p=lampCenters[i]??new pc.Vec3(side*spec.width*.366,(name==='SR14'?.58:.62)+(frontSign>0?-.51:0),frontSign*(spec.length*.5-.23));
-  if(!found[i]){const lens=new pc.Entity('Headlight projector');holder.addChild(lens);lens.setLocalPosition(p.x,p.y,p.z);lens.setLocalScale(name==='SR14'?.125:.11,name==='SR14'?.052:.07,.028);lens.addComponent('render',{type:'sphere',material:lampMat,castShadows:false,receiveShadows:false});}
-  if(beams){const light=new pc.Entity('Rival dipped headlight');holder.addChild(light);light.setLocalPosition(p.x,p.y,p.z+frontSign*.12);light.setLocalEulerAngles(frontSign<0?83:-83,0,0);light.addComponent('light',{type:'spot',color:new pc.Color(.86,.93,1),intensity:.52,range:12,innerConeAngle:14,outerConeAngle:29,castShadows:false});}
+ // Never place guessed projector spheres: no verified physical headlamp means no added light.
+ if(beams)for(const p of lampCenters)if(p){
+  const light=new pc.Entity('Rival dipped headlight');holder.addChild(light);light.setLocalPosition(p.x,p.y,p.z+frontSign*.035);light.setLocalEulerAngles(frontSign<0?83:-83,0,0);light.addComponent('light',{type:'spot',color:new pc.Color(.86,.93,1),intensity:.52,range:12,innerConeAngle:14,outerConeAngle:29,castShadows:false});
  }
- holder.once('destroy',()=>lampMat.destroy());
+ holder.once('destroy',()=>{for(const mat of cache.values())mat.destroy();});
 }
