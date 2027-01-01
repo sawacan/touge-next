@@ -11,7 +11,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){document.getElementById('race-loading')?.remove();errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.4.166';
+const VERSION='0.4.167';
 // An explicit render query can open the requested inspection mode without changing the default on ordinary visits.
 try{const u=new URL(location.href),mode=u.searchParams.get('render');if(mode==='normal'||mode==='cinematic'){localStorage.setItem('next-render-mode',mode);u.searchParams.delete('render');history.replaceState(null,'',u.href);}}catch{}
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
@@ -286,13 +286,13 @@ async function start(){
     void rivals(kind,id,name,night,'PARKING 1',true);
   }
   // Pick one rigged pose per rival on arrival; keep it stable while browsing the lot.
-  function poseRivalDriver(personHolder:pc.Entity,mesh:pc.Entity,holder:pc.Entity,carModel:pc.Entity,roll:number,crossed?:pc.Asset){
-    let pose=Math.min(3,Math.floor((roll??0)*4));const carBB=bounds(carModel),origin=holder.getPosition(),edge=carBB?carBB.center.x+carBB.halfExtents.x-origin.x:.92;
+  function poseRivalDriver(personHolder:pc.Entity,mesh:pc.Entity,holder:pc.Entity,carModel:pc.Entity,roll:number,crossed?:pc.Asset,driverKey?:keyof typeof characters){
+    const reina=driverKey==='reina';let pose=Math.min(3,Math.floor((roll??0)*4));const carBB=bounds(carModel),origin=holder.getPosition(),edge=carBB?carBB.center.x+carBB.halfExtents.x-origin.x:.92;
     personHolder.setLocalPosition(edge+(pose===2?.28:.57),0,pose===2?.22:-.30);
     personHolder.setLocalEulerAngles(0,pose===2?174:160,0);
     // Crossed arms must use a genuine rig-authored standing clip. The previous
     // two-bone wrist targets bent the arms but left the wrist/finger twist unresolved.
-    if(pose===1){
+    if(pose===1&&!reina){
       if(crossed?.resource){try{if(!mesh.anim)mesh.addComponent('anim',{activate:true});const anim=mesh.anim!;anim.enabled=true;anim.assignAnimation('RivalArmsCrossed',crossed.resource as pc.AnimTrack);anim.baseLayer?.play('RivalArmsCrossed');return;}catch(e){console.warn('Rival standing animation fallback',e);if(mesh.anim)mesh.anim.enabled=false;}}
       // Do not force a crossed pose on a rig that lacks a compatible authored clip.
       pose=0;
@@ -309,6 +309,18 @@ async function start(){
       let bend=pole.clone().sub(dir.clone().mulScalar(pole.dot(dir)));if(bend.lengthSq()<.00001)bend=new pc.Vec3().cross(dir,right);bend.normalize();
       const elbow=start.clone().add(dir.clone().mulScalar(along)).add(bend.mulScalar(Math.sqrt(Math.max(0,l1*l1-along*along))));const wrist=start.clone().add(dir.mulScalar(d));aim(a,b,elbow);aim(b,c,wrist);
     };
+    // Reina's imported rest/idle stance has almost touching feet. Establish a
+    // relaxed, asymmetric weight-bearing stance with planted ankles before the arm poses.
+    if(reina){
+      const hips=find('hips'),legs=['left','right'].map(side=>({side,a:find(side+'upleg')??find(side+'thigh'),b:find(side+'leg')??find(side+'lowerleg')??find(side+'calf'),c:find(side+'foot')}));
+      const ready=legs.filter(l=>l.a&&l.b&&l.c);if(hips&&ready.length===2){
+        const center=ready[0].c!.getPosition().clone().add(ready[1].c!.getPosition()).mulScalar(.5),support=((roll??0)*4)%1<.5?1:-1;
+        const feet=ready.map(l=>{const p=l.c!.getPosition().clone(),sign=Math.sign(l.a!.getPosition().clone().sub(hips.getPosition()).dot(right))|| (l.side==='left'?1:-1);const width=pose===2?(sign===support?.11:.15):(sign===support?.13:.17);const target=p.clone().add(right.clone().mulScalar(sign*width-p.clone().sub(center).dot(right))).add(forward.clone().mulScalar(sign===support?-.025:.065));return {l,target,sign,rotation:l.c!.getRotation().clone()};});
+        hips.setPosition(hips.getPosition().clone().add(right.clone().mulScalar(support*.036)).sub(up.clone().mulScalar(.032)));
+        turn('hips',forward,support*3);turn('spine',forward,-support*4);turn('spine1',forward,-support*1.5);turn('head',forward,support*1.5);
+        for(const foot of feet){solve(foot.l,foot.target,forward.clone().add(right.clone().mulScalar(foot.sign*.10)));foot.l.c!.setRotation(new pc.Quat().setFromAxisAngle(up,foot.sign*6).mul(foot.rotation));}
+      }
+    }
     // For the leaning pose, fit the outside of the pelvis to the actual painted
     // side panel. Sample triangle intersections at waist/upper-thigh height,
     // not the complete car AABB (which may include mirrors or a wide wing).
@@ -334,12 +346,13 @@ async function start(){
       turn('spine',new pc.Vec3(0,0,1),8);turn('spine1',new pc.Vec3(0,0,1),3);turn('head',new pc.Vec3(0,0,1),-5);
     }
     else if(pose===0){turn('spine',forward,2);turn('head',up,-8);}
+    else if(reina&&pose===1){turn('spine1',up,-6);turn('head',up,7);}
     else if(pose===3){turn('spine',forward,-4);turn('head',up,12);}
     const left=arms[0].a,rightArm=arms[1].a;
     const middle=left&&rightArm?left.getPosition().clone().add(rightArm.getPosition()).mulScalar(.5):personHolder.getPosition().clone().add(up.clone().mulScalar(1.28));
     const span=left&&rightArm?left.getPosition().distance(rightArm.getPosition()):.34;
     const signOf=(a:pc.GraphNode)=>Math.sign(a.getPosition().clone().sub(middle).dot(right))||1;
-    const relax=(arm:typeof arms[number],extra=0)=>{if(!arm.a)return;const a=arm.a.getPosition().clone(),sign=signOf(arm.a);solve(arm,a.sub(up.clone().mulScalar(.48-extra)).add(right.clone().mulScalar(sign*.065)).add(forward.clone().mulScalar(.035+extra)),forward.clone().add(right.clone().mulScalar(sign*.35)));};
+    const relax=(arm:typeof arms[number],extra=0)=>{if(!arm.a)return;const a=arm.a.getPosition().clone(),sign=signOf(arm.a);solve(arm,a.sub(up.clone().mulScalar((reina?.45:.48)-extra)).add(right.clone().mulScalar(sign*(reina?.080:.065))).add(forward.clone().mulScalar((reina?.055:.035)+extra)),forward.clone().add(right.clone().mulScalar(sign*.35)));};
     if(pose===2&&left&&rightArm){
       const near=left.getPosition().x<rightArm.getPosition().x?arms[0]:arms[1],far=near===arms[0]?arms[1]:arms[0];
       const ideal=new pc.Vec3(origin.x+edge-.22,origin.y+.94,origin.z+.17);let contact=ideal.clone(),best=Infinity;
@@ -349,7 +362,7 @@ async function start(){
     }else if(pose===3){
       const hip=find('hips')?.getPosition().clone()??middle.clone().sub(up.clone().mulScalar(.39));
       for(const [i,arm] of arms.entries()){if(!arm.a)continue;if(i===0){const sign=signOf(arm.a);solve(arm,hip.clone().add(right.clone().mulScalar(sign*span*.52)).add(up.clone().mulScalar(.08)).add(forward.clone().mulScalar(.05)),right.clone().mulScalar(sign).add(forward.clone().mulScalar(.18)));}else relax(arm);}
-    }else for(const [i,arm] of arms.entries())relax(arm,i===0?.04:0);
+    }else for(const [i,arm] of arms.entries())relax(arm,i===0?(reina&&pose===1?.065:.04):0);
   }
   async function rivals(kind:string,id:string,name:string,night:boolean,lot:string,preview=false){
     clearRivalScene();const serial=rivalSerial;const cinematicParking=cinematicEnabled(),cinematicNight=night&&cinematicParking;
@@ -577,7 +590,7 @@ async function start(){
       const actions=document.createElement('div');actions.style.cssText='position:absolute;left:3%;bottom:5%;display:flex;gap:7px;pointer-events:auto';const goBack=button('戻る',()=>{if(detail==='course')detail='menu';else if(detail==='menu')detail='browse';else{entered=false;target=0;}show();});actions.append(goBack,home);
       const rail=document.createElement('div');rail.style.cssText='position:absolute;right:3%;top:5%;width:30%;min-width:165px;max-width:340px;display:flex;flex-direction:column;pointer-events:auto';info.style.position='relative';info.style.inset='auto';info.style.width='100%';info.style.minWidth='0';info.style.maxWidth='none';if(root.clientWidth<root.clientHeight){rail.style.width='88%';rail.style.maxWidth='none';}rail.append(info,controls);mode.append(rail,actions);
     };show();
-    for(let i=0;i<sample.length;i++){try{const k=sample[i].k;const asset=await Promise.race([load(cars[k].url),new Promise<pc.Asset>((_,reject)=>setTimeout(()=>reject(new Error('Car load timeout')),12000))]);if(serial!==rivalSerial)return;const holder=new pc.Entity(k);scene.addChild(holder);holder.setLocalPosition(slots[i]*6-3,0,0);const rivalModel=(asset.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity();fitCar(rivalModel,holder,k);if(keys[i]==='iroha'&&k==='SR14')irohaRivalPaint(rivalModel);if(keys[i]==='reina'&&k==='SR15')reinaRivalPaint(rivalModel);if(k==='RB34')await applyCustom(app,rivalModel,holder,{color:'',stickers:[]},k);if(serial!==rivalSerial)return;if(cinematicNight)for(const r of rivalModel.findComponents('render') as pc.RenderComponent[])for(const mi of r.meshInstances){const m=mi.material;if(m instanceof pc.StandardMaterial&&!/lamp|headlight|tail.?light|indicator/i.test(m.name+' '+mi.node.name)){const clone=m.clone();clone.emissiveIntensity=0;clone.emissiveMap=null;clone.update();mi.material=clone;}}rivalVehicleLights(rivalModel,holder,k,night,-1,true);const driver=await Promise.race([load(characters[keys[i]].url),new Promise<pc.Asset>((_,reject)=>setTimeout(()=>reject(new Error('Character load timeout')),12000))]);if(serial!==rivalSerial)return;const personHolder=new pc.Entity('Rival driver');holder.addChild(personHolder);personHolder.setLocalPosition(1.6,0,-.3);const mesh=(driver.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity();const origin=personHolder.getPosition().clone();personHolder.addChild(mesh);if(cinematicNight){characterMatte(mesh);for(const r of mesh.findComponents('render') as pc.RenderComponent[])for(const mi of r.meshInstances)if(mi.material instanceof pc.StandardMaterial){mi.material.emissiveIntensity=.035;mi.material.update();}}const bb=bounds(mesh);if(bb){const k=1.65/Math.max(.001,bb.halfExtents.y*2);mesh.setLocalScale(k,k,k);mesh.setLocalPosition(-(bb.center.x-origin.x)*k,-(bb.center.y-origin.y-bb.halfExtents.y)*k,-(bb.center.z-origin.z)*k);}for(const anim of mesh.findComponents('anim'))anim.enabled=false;const rivalClips=(driver.resource as {animations?:pc.Asset[]}).animations??[];const crossed=rivalClips.find(x=>/arms.?cross|crossed.?arms|folded.?arms/i.test(x.name))??(keys[i]==='iroha'?(rivalClips.find(x=>x.name.includes('01a235df'))??rivalClips[2]??rivalClips[0]):keys[i]==='reina'?rivalClips.find(x=>/idle|stand|breath/i.test(x.name)):undefined);poseRivalDriver(personHolder,mesh,holder,rivalModel,poses[i],crossed);await new Promise<void>(resolve=>setTimeout(resolve,150));}catch(e){console.warn('Rival asset',e);}}
+    for(let i=0;i<sample.length;i++){try{const k=sample[i].k;const asset=await Promise.race([load(cars[k].url),new Promise<pc.Asset>((_,reject)=>setTimeout(()=>reject(new Error('Car load timeout')),12000))]);if(serial!==rivalSerial)return;const holder=new pc.Entity(k);scene.addChild(holder);holder.setLocalPosition(slots[i]*6-3,0,0);const rivalModel=(asset.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity();fitCar(rivalModel,holder,k);if(keys[i]==='iroha'&&k==='SR14')irohaRivalPaint(rivalModel);if(keys[i]==='reina'&&k==='SR15')reinaRivalPaint(rivalModel);if(k==='RB34')await applyCustom(app,rivalModel,holder,{color:'',stickers:[]},k);if(serial!==rivalSerial)return;if(cinematicNight)for(const r of rivalModel.findComponents('render') as pc.RenderComponent[])for(const mi of r.meshInstances){const m=mi.material;if(m instanceof pc.StandardMaterial&&!/lamp|headlight|tail.?light|indicator/i.test(m.name+' '+mi.node.name)){const clone=m.clone();clone.emissiveIntensity=0;clone.emissiveMap=null;clone.update();mi.material=clone;}}rivalVehicleLights(rivalModel,holder,k,night,-1,true);const driver=await Promise.race([load(characters[keys[i]].url),new Promise<pc.Asset>((_,reject)=>setTimeout(()=>reject(new Error('Character load timeout')),12000))]);if(serial!==rivalSerial)return;const personHolder=new pc.Entity('Rival driver');holder.addChild(personHolder);personHolder.setLocalPosition(1.6,0,-.3);const mesh=(driver.resource as {instantiateRenderEntity():pc.Entity}).instantiateRenderEntity();const origin=personHolder.getPosition().clone();personHolder.addChild(mesh);if(cinematicNight){characterMatte(mesh);for(const r of mesh.findComponents('render') as pc.RenderComponent[])for(const mi of r.meshInstances)if(mi.material instanceof pc.StandardMaterial){mi.material.emissiveIntensity=.035;mi.material.update();}}const bb=bounds(mesh);if(bb){const k=1.65/Math.max(.001,bb.halfExtents.y*2);mesh.setLocalScale(k,k,k);mesh.setLocalPosition(-(bb.center.x-origin.x)*k,-(bb.center.y-origin.y-bb.halfExtents.y)*k,-(bb.center.z-origin.z)*k);}for(const anim of mesh.findComponents('anim'))anim.enabled=false;const rivalClips=(driver.resource as {animations?:pc.Asset[]}).animations??[];const crossed=rivalClips.find(x=>/arms.?cross|crossed.?arms|folded.?arms/i.test(x.name))??(keys[i]==='iroha'?(rivalClips.find(x=>x.name.includes('01a235df'))??rivalClips[2]??rivalClips[0]):keys[i]==='reina'?rivalClips.find(x=>/idle|stand|breath/i.test(x.name)):undefined);poseRivalDriver(personHolder,mesh,holder,rivalModel,poses[i],crossed,keys[i]);await new Promise<void>(resolve=>setTimeout(resolve,150));}catch(e){console.warn('Rival asset',e);}}
   }
   function showModes(){branchPath=[];screen('SELECT MODE',[['ONLINE BATTLE',()=>course('ONLINE')],['RIVAL BATTLE',()=>course('CPU')],['TIME ATTACK',()=>course('TA')]],closeMode);}
   ta.onclick=()=>{if(modeOpen){closeMode();return;}closeGarage();savedCamera=[yaw,pitch,dist];modeOpen=true;modeHome(false);yaw=145;pitch=-7;dist=2.65;moveModeCamera();mode.style.display='flex';showModes();};
