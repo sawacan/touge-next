@@ -11,7 +11,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){document.getElementById('race-loading')?.remove();errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.4.162';
+const VERSION='0.4.163';
 // An explicit render query can open the requested inspection mode without changing the default on ordinary visits.
 try{const u=new URL(location.href),mode=u.searchParams.get('render');if(mode==='normal'||mode==='cinematic'){localStorage.setItem('next-render-mode',mode);u.searchParams.delete('render');history.replaceState(null,'',u.href);}}catch{}
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
@@ -282,7 +282,7 @@ async function start(){
   let rivalScene:pc.Entity|null=null;let restoreParking:(()=>void)|null=null;let parkingPools:string[][]=[];let parkingCharacters:('iroha'|'reina'|'mana')[][]=[];let parkingSlots:number[][]=[];let parkingPoses:number[][]=[];let rivalTick:((dt:number)=>void)|null=null;let rivalSerial=0;
   function clearRivalScene(){restoreParking?.();restoreParking=null;rivalSerial++;if(rivalTick){app.off('update',rivalTick);rivalTick=null;}rivalScene?.destroy();rivalScene=null;root.classList.remove('showroom-open');mode.classList.remove('rival-ui');mode.style.cssText='';}
   function parking(kind:string,id:string,name:string,night:boolean){
-    parkingPools=[[],[],[],[],[]];parkingCharacters=[[],[],[],[],[]];parkingSlots=[[],[],[],[],[]];parkingPoses=[[],[],[],[],[]];const available=Object.keys(cars).filter(k=>k!==selected&&k!=='SR14').sort(()=>Math.random()-.5);for(const [i,key] of (['iroha','reina','mana'] as const).entries()){const lot=Math.floor(Math.random()*5);parkingPools[lot].push(key==='iroha'?'SR14':available[i-1]);parkingCharacters[lot].push(key);const slots=[0,1,2,3].filter(x=>!parkingSlots[lot].includes(x));parkingSlots[lot].push(slots[Math.floor(Math.random()*slots.length)]);parkingPoses[lot].push(Math.random());}
+    parkingPools=[[],[],[],[],[]];parkingCharacters=[[],[],[],[],[]];parkingSlots=[[],[],[],[],[]];parkingPoses=[[],[],[],[],[]];const available=Object.keys(cars).filter(k=>k!==selected&&k!=='SR14'&&k!=='SR15').sort(()=>Math.random()-.5);for(const key of ['iroha','reina','mana'] as const){const lot=Math.floor(Math.random()*5);parkingPools[lot].push(key==='iroha'?'SR14':key==='reina'?'SR15':(available[0]??'RB33'));parkingCharacters[lot].push(key);const slots=[0,1,2,3].filter(x=>!parkingSlots[lot].includes(x));parkingSlots[lot].push(slots[Math.floor(Math.random()*slots.length)]);parkingPoses[lot].push(Math.random());}
     void rivals(kind,id,name,night,'PARKING 1',true);
   }
   async function rivals(kind:string,id:string,name:string,night:boolean,lot:string,preview=false){
