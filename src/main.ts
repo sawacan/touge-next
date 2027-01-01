@@ -11,7 +11,7 @@ const root=document.querySelector<HTMLDivElement>('#app')!;
 const canvas=document.createElement('canvas'); canvas.setAttribute('aria-label','3D garage view'); root.prepend(canvas);
 const errorBox=document.querySelector<HTMLOutputElement>('#error')!;
 function fail(error:unknown){document.getElementById('race-loading')?.remove();errorBox.style.display='block';errorBox.textContent='3D表示エラー: '+String(error);}
-const VERSION='0.4.176';
+const VERSION='0.4.177';
 // An explicit render query can open the requested inspection mode without changing the default on ordinary visits.
 try{const u=new URL(location.href),mode=u.searchParams.get('render');if(mode==='normal'||mode==='cinematic'){localStorage.setItem('next-render-mode',mode);u.searchParams.delete('render');history.replaceState(null,'',u.href);}}catch{}
 function newer(a:string,b:string){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<Math.max(x.length,y.length);i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0;}return false;}
@@ -393,13 +393,15 @@ async function start(){
       // Pocket stance: bent elbows, wrists at the garment opening, fingers pointing
       // down. The hoodie character uses the front pouch; others use trouser pockets.
       const hip=find('hips')?.getPosition().clone()??middle.clone().sub(up.clone().mulScalar(.4));
-      const both=hinata||((roll??0)*5)%1>.48;
-      for(const [i,arm] of arms.entries()){if(!arm.a||!arm.b||!arm.c)continue;if(!both&&i===1){relax(arm,.04);continue;}
+      const both=hinata||((roll??0)*5)%1>.70;const singleSide=((roll??0)*50)%1>.5?1:0;
+      for(const [i,arm] of arms.entries()){if(!arm.a||!arm.b||!arm.c)continue;if(!both&&i!==singleSide){relax(arm,.02);continue;}
         const sign=signOf(arm.a),thigh=lower[i].hip?.getPosition().clone()??hip.clone().add(right.clone().mulScalar(sign*.12));
-        const target=hinata?hip.clone().add(up.clone().mulScalar(.19)).add(forward.clone().mulScalar(.14)).add(right.clone().mulScalar(sign*.10)):thigh.clone().add(up.clone().mulScalar(.045)).add(forward.clone().mulScalar(.12)).add(right.clone().mulScalar(sign*.045));
-        solve(arm,target,right.clone().mulScalar(sign).sub(forward.clone().mulScalar(.30)));
+        // Place the wrists at/below the pocket mouth and let the fingers enter the garment.
+        // Elbows stay close to the torso and slightly behind, not flared sideways.
+        const target=hinata?hip.clone().add(up.clone().mulScalar(.13)).add(forward.clone().mulScalar(.075)).add(right.clone().mulScalar(sign*.13)):thigh.clone().sub(up.clone().mulScalar(.055)).add(forward.clone().mulScalar(.025)).add(right.clone().mulScalar(sign*.015));
+        solve(arm,target,right.clone().mulScalar(sign*.16).sub(forward.clone().mulScalar(.90)));
         const finger=find(arm.side+'handmiddle1')??find(arm.side+'middle1')??find(arm.side+'handindex1');
-        if(finger){const wrist=arm.c.getPosition().clone();aim(arm.c,finger,wrist.sub(up.clone().mulScalar(.12)).sub(forward.clone().mulScalar(.025)).sub(right.clone().mulScalar(sign*.025)));}
+        if(finger){const wrist=arm.c.getPosition().clone();const intoPocket=hinata?wrist.clone().sub(right.clone().mulScalar(sign*.12)).sub(up.clone().mulScalar(.04)).sub(forward.clone().mulScalar(.045)):wrist.clone().sub(up.clone().mulScalar(.12)).sub(forward.clone().mulScalar(.055)).sub(right.clone().mulScalar(sign*.020));aim(arm.c,finger,intoPocket);}
       }
     }else for(const [i,arm] of arms.entries())relax(arm,i===0?(reina&&pose===1?.065:.04):0);
     placeSafely(pose===2);
