@@ -31,7 +31,7 @@ export function cinematic(app:pc.Application,camera:pc.Entity,_race:boolean){
  try{
  let frame=frames.get(camera);if(!frame){frame=new pc.CameraFrame(app,camera.camera!);frames.set(camera,frame);}
  // The former preview grade is also the standard daytime course grade.
- const nightRace=_race&&new URLSearchParams(location.search).get('night')==='1'&&new URLSearchParams(location.search).get('preview')!=='1';
+ const nightRace=_race&&new URLSearchParams(location.search).get('night')==='1';
  // Use the actual parking color grade for night driving, with DOF disabled for visibility.
  configureFrame(frame,true,nightRace,true);
  }catch(e){console.warn('Cinematic profile fallback',e);}
