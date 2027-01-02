@@ -107,71 +107,86 @@ export class LegacyArcadeDrive {
  }
 }
 
-// Input-driven arcade dynamics. Road geometry never enters the steering controller.
-// Forces rotate the real rigidbody and its velocity independently; no pose teleport.
+// Arcade handling: travel direction (tire grip) and body rotation (yaw inertia) are
+// independent. Normal full-throttle cornering never starts a scripted drift.
+// The player initiates a slide with brake load transfer/handbrake; countersteer
+// controls the radius and recovers grip. No road-center or camera steering.
 export class ArcadeDrive {
- private steer=0; private gas=0; private brake=0; private slide=0; private side=1; private shift=0; private lock=0;
+ private steer=0; private gas=0; private brake=0; private slide=0; private side=1;
+ private shift=0; private lock=0; private wheel=0;
  gear=0; rpm=900;
  constructor(private spec:{wb:number;mass:number;power:number;awd:boolean},private ratios:number[],private finalDrive:number,private radius:number){}
- reset(){this.steer=this.gas=this.brake=this.slide=this.shift=this.lock=0;this.side=1;this.gear=0;this.rpm=900;}
+ reset(){this.steer=this.gas=this.brake=this.slide=this.shift=this.lock=this.wheel=0;this.side=1;this.gear=0;this.rpm=900;}
  step(i:ArcadeInput){
-  const dt=clamp(i.dt,.001,.085),m=this.spec.mass,wb=this.spec.wb,u=i.forward,v=i.lateral,speed=Math.hypot(u,v);
-  const fLoad=Math.max(0,i.frontLoad),rLoad=Math.max(0,i.rearLoad),load=fLoad+rLoad;
-  const grounded=clamp(load/(m*9.81),0,1),two=clamp(Math.min(fLoad,rLoad)/(m*9.81*.30),0,1);
+  const dt=clamp(i.dt,.001,.075),m=this.spec.mass,wb=this.spec.wb,u=i.forward,v=i.lateral,speed=Math.hypot(u,v);
+  const fLoad=clamp(i.frontLoad,0,m*9.81*.92),rLoad=clamp(i.rearLoad,0,m*9.81*.92),load=fLoad+rLoad;
+  const grounded=clamp(load/(m*9.81),0,1),two=clamp(Math.min(fLoad,rLoad)/(m*9.81*.32),0,1);
   const command=i.waiting?0:clamp(i.steer,-1,1);
-  this.steer=approach(this.steer,command,command*this.steer<0?20:command===0?13:16,dt);
-  this.gas=approach(this.gas,i.waiting||i.reverse?0:clamp(i.gas,0,1),11,dt);
+  this.steer=approach(this.steer,command,command*this.steer<0?17:command===0?11:12,dt);
+  this.gas=approach(this.gas,i.waiting||i.reverse?0:clamp(i.gas,0,1),14,dt);
   this.brake=approach(this.brake,i.waiting?1:i.reverse?0:clamp(i.brake,0,1),18,dt);
   const gas=this.gas,brake=this.brake,s=this.steer,hand=i.hand&&!i.waiting&&!i.reverse;
-  const beta=Math.atan2(v,Math.max(.4,u));
-  // A handbrake or loaded steering initiates a drift; opposite steering recovers it.
-  const available=smooth((speed-5)/5)*grounded;
-  if(this.slide<.18&&Math.abs(s)>.30)this.side=Math.sign(s);
+  const beta=Math.atan2(v,Math.max(.6,Math.abs(u)));
+  const speedEntry=smooth((speed-5.5)/6);
+  if(this.slide<.10&&Math.abs(s)>.18)this.side=Math.sign(s);
   const turn=Math.max(0,s*this.side),counter=Math.max(0,-s*this.side);
-  const trigger=hand?smooth((turn-.06)/.40):Math.max(smooth((turn-.53)/.40)*smooth((gas-.58)/.35)*.72,smooth((turn-.37)/.45)*smooth((brake-.28)/.55)*.82);
-  let desired=Math.max(trigger,this.slide>.24?(.32+.62*gas)*smooth((turn+.20)/.62):0);
-  if(hand&&this.slide>.22)desired=Math.max(desired,.80);
-  if(counter>.15)desired*=1-smooth((counter-.15)/.65);
-  if(i.waiting||i.reverse||u<1.8||speed<5)desired=0;
-  this.slide=approach(this.slide,clamp(desired*available,0,1),desired>this.slide?5.5:4.1,dt);
-  // Strong low-speed lock, lateral acceleration cap at speed, trail braking assists rotation.
-  const gripOmega=s*Math.min(1.35,speed*Math.tan(.64)/wb,14.0/Math.max(speed,1))*(1+.12*brake);
-  const slideOmega=this.side*Math.min(.88,12.8/Math.max(speed,1))*(.25+.75*turn);
-  const omega=i.reverse?-s*Math.min(.65,speed*.23):mix(gripOmega,slideOmega,this.slide);
-  const betaTarget=-this.side*(.52+.14*gas)*this.slide;
-  // Velocity direction and body direction are separate states. Beta recovery applies only
-  // through axle forces, with no dependence on course, camera, or stored progress.
-  const yawTarget=i.reverse?omega:omega+clamp((beta-betaTarget)*4.5,-1.45,1.45);
-  const accelLat=i.reverse?clamp(-v*5+omega*u,-10,10):clamp(speed*omega-speed*(beta-betaTarget)*1.0,-16,16);
+  const transfer=smooth((brake-.26)/.45)*smooth((turn-.22)/.62);
+  const entry=(hand?smooth((turn-.06)/.52):transfer*(this.spec.awd?.67:.86))*speedEntry;
+  const sustain=this.slide>.25&&gas>.16?(.35+.60*gas)*(1-.82*smooth((counter-.20)/.78))*speedEntry:0;
+  let demand=Math.max(entry,sustain);
+  if(brake>.78&&!hand)demand*=.45;
+  if(i.waiting||i.reverse||speed<5.5||u<0)demand=0;
+  this.slide=approach(this.slide,clamp(demand*grounded,0,1),demand>this.slide?4.0:3.4,dt);
+  // At 0–40 km/h allow a tight steering lock; at speed use a lateral-grip cap.
+  // Neutral steering straightens the velocity without a sudden rear snap.
+  const gripOmega=s*Math.min(speed*Math.tan(.69)/wb,1.65,(13.5+1.5*brake)/Math.max(2,speed));
+  const slideOmega=this.side*Math.min(1.15,13.0/Math.max(2,speed))*(.48+.52*turn-.42*counter);
+  const omega=i.reverse?-s*Math.min(.70,speed*.28):mix(gripOmega,slideOmega,this.slide);
+  const desiredBeta=-this.side*(.49+.19*gas)*this.slide;
+  const correction=clamp((beta-desiredBeta)*3.1,-1.5,1.5);
+  const yawTarget=i.reverse?omega:omega+correction;
+  // Actual travel direction rotates only from the force perpendicular to velocity, rather
+  // than projecting a second, contradictory beta-error force onto the same axis.
+  let lateralAccel=clamp(speed*omega,-14,14);
+  if(i.reverse)lateralAccel=clamp(-v*4-u*omega,-7,7);
+  if(i.waiting)lateralAccel=clamp(-v*5,-7,7);
   this.shift=Math.max(0,this.shift-dt);this.lock=Math.max(0,this.lock-dt);
   const rpmAt=(g:number)=>speed/Math.max(.20,this.radius)*30/Math.PI*this.ratios[g]*this.finalDrive;
   if(i.waiting||i.reverse||speed<2){this.gear=0;this.shift=0;this.lock=0;}
   else if(grounded>.4&&this.lock===0){
-   const up=mix(4900,7200,gas),down=mix(1550,3650,gas);
-   if(brake<.15&&this.gear<this.ratios.length-1&&rpmAt(this.gear)>up){this.gear++;this.shift=.13;this.lock=.50;}
-   else if(this.gear>0&&rpmAt(this.gear)<down&&rpmAt(this.gear-1)<up-350){this.gear--;this.shift=.11;this.lock=.40;}
+   const up=mix(4700,7150,gas),down=mix(1550,3400,gas);
+   if(brake<.15&&this.gear<this.ratios.length-1&&rpmAt(this.gear)>up){this.gear++;this.shift=.14;this.lock=.48;}
+   else if(this.gear>0&&rpmAt(this.gear)<down&&rpmAt(this.gear-1)<up-420){this.gear--;this.shift=.12;this.lock=.40;}
   }
-  const targetRPM=i.waiting?900+i.gas*6600:i.reverse?900+Math.min(2500,speed*340):clamp(Math.max(1000+gas*1800*clamp(1-speed/10,0,1),rpmAt(this.gear))+this.slide*gas*220,900,7750);
-  this.rpm=approach(this.rpm,targetRPM,15,dt);
-  const power=this.spec.power/m,torque=.76+.24*smooth((this.rpm-1400)/3200)-.10*smooth((this.rpm-6600)/1100);
-  const motor=Math.min(8.0*clamp(power/235,.76,1.20),power*.94*torque/Math.max(12,speed));
-  const slopeAssist=clamp((i.grade??0)*9.81*.80,-.8,1.8);
-  const braking=Math.min(11.5*brake+ (hand?2.0:0),speed/(dt+.055));
-  let long=i.waiting?-Math.min(speed/(dt+.06),11):i.reverse?0:(motor+Math.max(0,slopeAssist))*gas*(hand?.77:1)*(this.shift>0?.77:1)*(1-.70*brake)-braking;
-  // Low-speed launch is along the chassis, and drifting retains useful forward progress.
-  const angle=i.reverse?Math.atan2(v,Math.max(.4,-u)):Math.atan2(v,Math.max(.7,u));
-  const tx=i.reverse?clamp(-v*6,-8,8):long*Math.sin(angle)+accelLat*Math.cos(angle);
-  const tz=i.reverse?-3.2*clamp(1+u/9,0,1):long*Math.cos(angle)-accelLat*Math.sin(angle);
-  const cap=16.5,scale=Math.min(1,cap/Math.max(1,Math.hypot(tx,tz)))*grounded;
-  const totalX=tx*m*scale,totalZ=tz*m*scale;
-  const frontShare=load>1?fLoad/load:.5;
-  const driveShare=load<1?0:tz<0?clamp(frontShare+.12,0,1):this.spec.awd?clamp(frontShare*.80,0,1):rLoad>1?0:1;
+  const targetRPM=i.waiting?900+i.gas*6600:i.reverse?900+Math.min(2500,speed*340):clamp(Math.max(1050+gas*1800*clamp(1-speed/9,0,1),rpmAt(this.gear))+this.slide*gas*220,900,7750);
+  this.rpm=approach(this.rpm,targetRPM,16,dt);
+  const power=this.spec.power/m,torque=.76+.24*smooth((this.rpm-1400)/3000)-.12*smooth((this.rpm-6700)/1050);
+  const motor=Math.min(8.3*clamp(power/235,.75,1.21),power*.93*torque/Math.max(13,speed));
+  const slopeAssist=clamp((i.grade??0)*9.81*.88,-.9,1.4);
+  const braking=Math.min(brake*11.2+(hand?2.1:0),speed/(dt+.045));
+  const traction=(motor+Math.max(0,slopeAssist))*gas*(hand?.50:1)*(this.shift>0?.66:1)*(1-.92*brake);
+  let tangential=i.waiting?-Math.min(speed/(dt+.035),11):traction-braking-(gas<.05&&!i.reverse?.42*smooth(speed/4):0);
+  if(i.reverse)tangential=0;
+  // Friction budget: braking takes precedence over cornering; throttle retains useful
+  // drive in a shallow or deep slide without pushing the car sideways.
+  const maxLateral=Math.sqrt(Math.max(0,15.5**2-Math.max(0,-tangential)**2));
+  lateralAccel=clamp(lateralAccel,-maxLateral,maxLateral);
+  const vx=speed>.25?v/speed:0,vz=speed>.25?u/speed:1;
+  let x=tangential*vx+lateralAccel*vz,z=tangential*vz-lateralAccel*vx;
+  if(!i.reverse&&!i.waiting&&traction>0){const bodyBias=.12*(1-this.slide);x-=traction*vx*bodyBias;z+=traction*(1-vz)*bodyBias;}
+  if(i.reverse){x=clamp(-v*5+Math.abs(u)*omega,-7,7);z=-3.3*clamp(1+u/8,0,1);}
+  if(speed<.6&&!i.reverse&&gas<.05){x=clamp(-v/(dt+.07),-5,5);z=clamp(-u/(dt+.07),-5,5);}
+  const scale=Math.min(1,16/Math.max(1,Math.hypot(x,z)))*grounded,totalX=x*m*scale,totalZ=z*m*scale;
+  const frontShare=load>1?clamp(fLoad/load,.30,.70):.5;
+  const driveShare=load<1?0:totalZ<0?clamp(frontShare+.12,0,1):this.spec.awd?.43:0;
+  // Body yaw is controlled with a bounded differential moment at the two axles.
   const inertia=m*(wb*wb+1.8*1.8)/12;
-  const yawMoment=clamp(inertia*(yawTarget-i.yawRate)*7.5,-m*5.6,m*5.6)*two;
-  const frontX=totalX*frontShare+yawMoment/wb,rearX=totalX*(1-frontShare)-yawMoment/wb;
+  const moment=clamp(inertia*(yawTarget-i.yawRate)*9,-m*4.7,m*4.7)*two;
+  const frontX=totalX*frontShare+moment/wb,rearX=totalX*(1-frontShare)-moment/wb;
   const frontZ=totalZ*driveShare,rearZ=totalZ*(1-driveShare);
-  const wheel=clamp(mix(s*Math.min(.65,.12+Math.atan(wb*14/Math.max(1,speed*speed))),beta*.82+s*.12,this.slide),-.72,.72);
-  const drag=m*(.16+.00053*speed*speed)*smooth(speed/2)*grounded;
-  return {frontX,frontZ,rearX,rearZ,drag,visualSteer:wheel*180/Math.PI,drift:this.slide,gear:this.gear,rpm:this.rpm,shiftLeft:this.shift};
+  const rack=s*Math.min(.69,.10+Math.atan(wb*14/Math.max(1,speed*speed)));
+  this.wheel=approach(this.wheel,clamp(mix(rack,beta*.88+s*.16,this.slide),-.76,.76),18,dt);
+  const drag=m*(.11+.00045*speed*speed)*smooth(speed/3)*grounded;
+  return {frontX,frontZ,rearX,rearZ,drag,visualSteer:this.wheel*180/Math.PI,drift:this.slide,gear:this.gear,rpm:this.rpm,shiftLeft:this.shift};
  }
 }

@@ -82,9 +82,9 @@ export function drivingNightSky(app:pc.Application,camera:pc.Entity){
 export function headlights(car:pc.Entity,is33:boolean,night=false,length=4.5){
  if(!night)return;
  for(const x of [-.64,.64]){
- const e=new pc.Entity('Headlight beam');car.addChild(e);e.setLocalPosition(x,.12,length/2-.12);e.setLocalEulerAngles(-83,0,0);
- e.addComponent('light',{type:'spot',color:new pc.Color(.90,.95,1),intensity:4.2,range:92,falloffMode:pc.LIGHTFALLOFF_LINEAR,innerConeAngle:15,outerConeAngle:26,castShadows:false});
- const near=new pc.Entity('Near asphalt dipped beam');car.addChild(near);near.setLocalPosition(x,.12,length/2-.12);near.setLocalEulerAngles(-65,0,0);near.addComponent('light',{type:'spot',color:new pc.Color(.90,.95,1),intensity:1.25,range:13,falloffMode:pc.LIGHTFALLOFF_LINEAR,innerConeAngle:19,outerConeAngle:35,castShadows:false});
+ const e=new pc.Entity('Headlight beam');car.addChild(e);e.setLocalPosition(x,.14,length/2-.05);e.setLocalEulerAngles(-86,0,0);
+ e.addComponent('light',{type:'spot',color:new pc.Color(.90,.95,1),intensity:7.2,range:112,falloffMode:pc.LIGHTFALLOFF_LINEAR,innerConeAngle:13,outerConeAngle:25,castShadows:false});
+ const near=new pc.Entity('Near asphalt dipped beam');car.addChild(near);near.setLocalPosition(x,.16,length/2-.05);near.setLocalEulerAngles(-75,0,0);near.addComponent('light',{type:'spot',color:new pc.Color(.90,.95,1),intensity:3.4,range:32,falloffMode:pc.LIGHTFALLOFF_LINEAR,innerConeAngle:20,outerConeAngle:37,castShadows:false});
  }
 }
 
@@ -115,3 +115,4 @@ export function naturalEnvironment(app:pc.Application,race:boolean){
  texture.unlock();const source=pc.EnvLighting.generateLightingSource(texture);app.scene.envAtlas=pc.EnvLighting.generateAtlas(source);if(race){app.scene.skybox=pc.EnvLighting.generateSkyboxCubemap(texture);app.scene.skyboxIntensity=.75;}else{app.scene.skybox=null;const sky=app.scene.layers.getLayerByName('Skybox');if(sky)sky.enabled=false;}source.destroy();texture.destroy();
  }catch(e){console.warn('HDR environment fallback',e);}
 }
+
