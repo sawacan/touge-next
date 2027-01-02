@@ -17,7 +17,7 @@ export function controls(edit=false){const layer=document.createElement('div');l
 export async function race(app:pc.Application,camera:pc.Entity,name:string){
   const akina=new URLSearchParams(location.search).get('course')==='akina';const preview=new URLSearchParams(location.search).get('preview')==='1';const night=new URLSearchParams(location.search).get('night')==='1';const sakura=new URLSearchParams(location.search).get('course')==='sakuragasumi';const legacyPhysics=new URLSearchParams(location.search).get('physics')==='legacy';const route=sakura?sakuraRoute:points;camera.camera!.fov=67;const natural=cinematicEnabled();
 document.querySelector('nav')!.replaceChildren();const status=document.querySelector('#status')!;status.textContent='コース読み込み中';const loadStage=(p:number,label:string)=>{const bar=document.getElementById('race-loading-bar');if(bar)bar.style.width=p+'%';const pct=document.getElementById('race-loading-percent');if(pct)pct.textContent=p+'%';const stage=document.getElementById('race-loading-stage');if(stage)stage.textContent=label;};loadStage(15,'コースデータ読み込み');
-const mat=(r:number,g:number,b:number)=>{const m=new pc.StandardMaterial();m.diffuse=new pc.Color(r,g,b);m.useMetalness=true;m.metalness=0;m.gloss=.12;m.specular=new pc.Color(.18,.18,.18);m.update();return m;};const asphalt=mat(.20,.21,.23),wall=mat(.48,.49,.48),line=mat(.85,.85,.8),earth=mat(.16,.23,.13);if(night){asphalt.emissive=new pc.Color(.105,.113,.132);asphalt.update();line.emissive=new pc.Color(.065,.065,.060);line.update();wall.emissive=new pc.Color(.022,.025,.030);wall.update();earth.diffuse=new pc.Color(.075,.093,.070);earth.update();}
+const mat=(r:number,g:number,b:number)=>{const m=new pc.StandardMaterial();m.diffuse=new pc.Color(r,g,b);m.useMetalness=true;m.metalness=0;m.gloss=.12;m.specular=new pc.Color(.18,.18,.18);m.update();return m;};const asphalt=mat(.20,.21,.23),wall=mat(.48,.49,.48),line=mat(.85,.85,.8),earth=mat(.16,.23,.13);if(night){asphalt.emissive=new pc.Color(.13,.142,.165);asphalt.update();line.emissive=new pc.Color(.065,.065,.060);line.update();wall.emissive=new pc.Color(.022,.025,.030);wall.update();earth.diffuse=new pc.Color(.075,.093,.070);earth.update();}
 function box(n:string,p:pc.Vec3,size:pc.Vec3,q:pc.Quat,m:pc.StandardMaterial,solid=false){const e=new pc.Entity(n);app.root.addChild(e);e.setPosition(p);e.setRotation(q);const visual=new pc.Entity();e.addChild(visual);visual.setLocalScale(size);visual.addComponent('render',{type:'box',material:m});if(solid){e.addComponent('collision',{type:'box',halfExtents:size.clone().mulScalar(.5)});e.addComponent('rigidbody',{type:'static',friction:1});}return e;}
 const path:pc.Vec3[]=[];const widths:number[]=[];let startIndex=0,finishIndex=0;
 if(akina){
@@ -132,6 +132,9 @@ function sakuraLand(x:number,z:number){
  return 465-.125*z+peak(355,160,270,390,145)+peak(-275,-435,300,410,158)+peak(680,-960,420,430,208)-water
  +24*Math.sin(x/155+z/310)+17*Math.cos(z/145-x/220)+7*Math.sin(x/54+z/80)+3*Math.sin(x/21-z/26);
 }
+// Weight the large-scale mountain field toward the surveyed fictional road elevations.
+// Unlike a nearest-road height step, this remains continuous between returning hairpins.
+const terrainAnchors=sakura?path.filter((_,i)=>i%9===0||i===path.length-1).map(p=>({p,offset:sakuraLand(p.x,p.z)-p.y})):[];
 function ground(x:number,z:number){if(sakura){
  const ix=Math.floor(x/cell),iz=Math.floor(z/cell);let k=-1,best=Infinity,cap=Infinity;
  const natural=sakuraLand(x,z);
@@ -141,12 +144,18 @@ function ground(x:number,z:number){if(sakura){
   if(d<best){best=d;k=j;}
   if(clear<10)cap=Math.min(cap,p.y-.95+Math.max(0,clear-7)*.16);
  }
- if(k<0)return natural;
+ // Smooth regional correction using nearby road elevations; fade only far from the road.
+ let weighted=0,weights=0,nearestAnchor=Infinity;
+ for(const a of terrainAnchors){const sq=(x-a.p.x)**2+(z-a.p.z)**2;if(sq<nearestAnchor)nearestAnchor=sq;if(sq>100000)continue;const t=Math.max(0,1-sq/100000),w=t*t/(sq+1600)**1.5;weighted+=w*a.offset;weights+=w;}
+ const anchorDist=Math.sqrt(nearestAnchor),q=Math.max(0,Math.min(1,(anchorDist-80)/225)),fade=1-q*q*(3-2*q);
+ const regional=natural-(weights>0?weighted/weights*fade:0);
+ if(k<0)return regional;
  const p=path[k],side=(x-p.x)*rights[k].x+(z-p.z)*rights[k].z,half=widths[k]/2+(side<0?apron(distances[k]):0);
- const d=Math.max(0,best-half-5),t=Math.min(1,d/48),blend=t*t*(3-2*t);
- const sign=Math.sign(sakuraLand(p.x+rights[k].x*Math.sign(side)*28,p.z+rights[k].z*Math.sign(side)*28)-p.y);
- const bank=p.y-.85+sign*Math.min(d*.8,34);
- return Math.min(cap,bank*(1-blend)+natural*blend);
+ const d=Math.max(0,best-half-5),t=Math.min(1,d/43),blend=t*t*(3-2*t);
+ const gradient=sakuraLand(p.x+rights[k].x*Math.sign(side)*31,p.z+rights[k].z*Math.sign(side)*31)-sakuraLand(p.x,p.z);
+ const bank=p.y-.85+Math.max(-1.08,Math.min(1.15,gradient/31))*Math.min(d,48);
+ // Never let a coarse terrain triangle cross the actual road or the parking apron.
+ return Math.min(cap,bank*(1-blend)+regional*blend);
  }let best=Infinity,at=-1,cap=Infinity;const ix=Math.floor(x/cell),iz=Math.floor(z/cell);for(let dx=-4;dx<=4;dx++)for(let dz=-4;dz<=4;dz++)for(const i of cells.get((ix+dx)+','+(iz+dz))||[]){const p=path[i],d=Math.hypot(x-p.x,z-p.z);if(d<best){best=d;at=i;}if(d<20)cap=Math.min(cap,p.y-.65+Math.max(0,d-12)*.25);}if(at<0){if(!akina)return -45;let k=0,best=Infinity;for(let i=0;i<path.length;i+=12){const d=(x-path[i].x)**2+(z-path[i].z)**2;if(d<best){best=d;k=i;}}const p=path[k],side=(x-p.x)*rights[k].x+(z-p.z)*rights[k].z;return p.y-.85+(side>0?115:-145)+18*Math.sin(x/83+z/170)+12*Math.cos(z/67-x/120)+5*Math.sin(x/19+z/31);}const p=path[at],side=(x-p.x)*rights[at].x+(z-p.z)*rights[at].z,edgeDist=Math.max(0,best-widths[at]/2-2);if(akina){const t=Math.min(1,edgeDist/24),ridge=18*Math.sin(x/83+z/170)+12*Math.cos(z/67-x/120)+5*Math.sin(x/19+z/31);const slope=side>0?Math.min(115,edgeDist*1.25): -Math.min(145,edgeDist*.95);return Math.min(cap,p.y-.85+slope+ridge*t*t);}return Math.min(cap,p.y-.85+(side>0?Math.min(65,edgeDist*1.6):-Math.min(125,edgeDist*2.8)));}
 const meshStep=sakura?6:6,margin=sakura?290:100;const minX=Math.floor((Math.min(...path.map(p=>p.x))-margin)/meshStep)*meshStep,maxX=Math.max(...path.map(p=>p.x))+margin,minZ=Math.floor((Math.min(...path.map(p=>p.z))-margin)/meshStep)*meshStep,maxZ=Math.max(...path.map(p=>p.z))+margin,nx=Math.ceil((maxX-minX)/meshStep),nz=Math.ceil((maxZ-minZ)/meshStep),gp:number[]=[],gi:number[]=[];for(let z=0;z<=nz;z++)for(let x=0;x<=nx;x++){const wx=minX+x*meshStep,wz=minZ+z*meshStep;gp.push(wx,ground(wx,wz),wz);if(x<nx&&z<nz){const k=z*(nx+1)+x;gi.push(k,k+nx+1,k+1,k+1,k+nx+1,k+nx+2);}}const gm=new pc.Mesh(app.graphicsDevice);gm.setPositions(gp);gm.setIndices(gi);gm.setNormals(pc.calculateNormals(gp,gi));gm.update();const mountain=new pc.Entity('continuous mountain terrain');app.root.addChild(mountain);mountain.addComponent('render',{meshInstances:[new pc.MeshInstance(gm,earth)]});
 if(akina){
